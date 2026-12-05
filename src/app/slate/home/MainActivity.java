@@ -142,6 +142,9 @@ public class MainActivity extends Activity {
         hideStatus = prefs.getBoolean("hideStatus2", false) && !isDesk();
         if (hideStatus) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); // before the first frame: no flash
         lockEnabled = prefs.getBoolean("lockScreen", true);
+        lightBars = prefs.getBoolean("lightBars", false);
+        insetTop = hideStatus ? 0 : prefs.getFloat("insTop" + orient(), 0);
+        insetBottom = prefs.getFloat("insBot" + orient(), 0);
         applyShowWhenLocked();
 
         Window w = getWindow();
@@ -152,7 +155,9 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
 
         web = new WebView(this);
-        web.setBackgroundColor(0xFF000000);
+        android.graphics.drawable.Drawable boot = bootDrawable();
+        if (boot != null) w.setBackgroundDrawable(boot);
+        web.setBackgroundColor(boot != null ? 0x00000000 : 0xFF000000);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
@@ -174,9 +179,14 @@ public class MainActivity extends Activity {
         web.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
-                float d = getResources().getDisplayMetrics().density;
-                insetTop = hideStatus ? 0 : in.getSystemWindowInsetTop() / d;
+                float d = getResources().getDisplayMetrics().density, top = in.getSystemWindowInsetTop() / d;
+                insetTop = hideStatus ? 0 : top;
                 insetBottom = in.getSystemWindowInsetBottom() / d;
+                String o = orient();
+                SharedPreferences.Editor e = prefs.edit();
+                if (!hideStatus && prefs.getFloat("insTop" + o, -1) != top) e.putFloat("insTop" + o, top);
+                if (prefs.getFloat("insBot" + o, -1) != insetBottom) e.putFloat("insBot" + o, insetBottom);
+                e.apply();
                 js("window.setInsets&&setInsets(" + insetTop + "," + insetBottom + ")");
                 return in;
             }
@@ -323,6 +333,66 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    private String orient() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? "l" : "p";
+    }
+
+    /** The wallpaper from last time, shown by Android before the page has drawn. */
+    private android.graphics.drawable.Drawable bootDrawable() {
+        try {
+            String mode = prefs.getString("bootMode", "");
+            Bitmap bm = null;
+            if (mode.equals("img")) bm = BitmapFactory.decodeFile(new File(getFilesDir(), "boot-" + orient() + ".jpg").getPath());
+            else if (mode.equals("custom")) bm = cropWall(prefs.getString("bootWall", ""), prefs.getBoolean("bootLight", false));
+            return bm == null ? null : new android.graphics.drawable.BitmapDrawable(getResources(), bm);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** The custom wallpaper at half the screen's size, centre-cropped and veiled as the page draws it. */
+    private Bitmap cropWall(String path, boolean light) {
+        File f = new File(path);
+        if (!f.isFile()) return null;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int W = Math.max(1, dm.widthPixels / 2), H = Math.max(1, dm.heightPixels / 2);
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        int s = 1;
+        while (o.outWidth / (s * 2) >= W && o.outHeight / (s * 2) >= H) s *= 2;
+        o = new BitmapFactory.Options();
+        o.inSampleSize = s;
+        Bitmap src = BitmapFactory.decodeFile(path, o);
+        if (src == null) return null;
+        Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        float sc = Math.max((float) W / src.getWidth(), (float) H / src.getHeight());
+        float dw = src.getWidth() * sc, dh = src.getHeight() * sc;
+        c.drawBitmap(src, null, new android.graphics.RectF((W - dw) / 2, (H - dh) / 2, (W + dw) / 2, (H + dh) / 2),
+                new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        if (light) { c.drawColor(0x0FFFFFFF); c.drawColor(0x0AFFFFFF); }
+        else { c.drawColor(0x2E000000); c.drawColor(0x2E000000); }
+        src.recycle();
+        return out;
+    }
+
+    /** Small private files for the page (icon and photo caches), kept out of the settings store. */
+    private File blobFile(String name) {
+        if (name == null || !name.matches("[a-z0-9]{1,24}")) return null;
+        File d = new File(getFilesDir(), "blobs");
+        if (!d.isDirectory() && !d.mkdirs()) return null;
+        return new File(d, name);
+    }
+
+    private static void writeFile(File f, byte[] data) throws Exception {
+        File tmp = new File(f.getPath() + ".tmp");
+        FileOutputStream os = new FileOutputStream(tmp);
+        try { os.write(data); } finally { os.close(); }
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
     }
 
     private void copy(String text) {
@@ -1030,7 +1100,11 @@ public class MainActivity extends Activity {
                     o.put("cat", cat);
                     if ((app.flags & (1 << 25)) != 0) o.put("game", true); // FLAG_IS_GAME
                     if ((app.flags & ApplicationInfo.FLAG_SYSTEM) != 0) o.put("sys", true);
-                    try { o.put("installed", pm.getPackageInfo(ai.packageName, 0).firstInstallTime); } catch (Exception ignored) { }
+                    try {
+                        android.content.pm.PackageInfo pi = pm.getPackageInfo(ai.packageName, 0);
+                        o.put("installed", pi.firstInstallTime);
+                        o.put("upd", pi.lastUpdateTime);
+                    } catch (Exception ignored) { }
                 } catch (JSONException ignored) { }
                 out.add(o);
             }
@@ -1212,7 +1286,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void launch(final String id) {
+        public void launch(final String id) { launchFrom(id, 0, 0, 0, 0); }
+
+        /** Opens an app, zooming it out of its icon (x, y, w, h in page pixels) when one is given. */
+        @JavascriptInterface
+        public void launchFrom(final String id, final float x, final float y, final float w, final float h) {
             handler.post(new Runnable() {
                 public void run() {
                     Intent i;
@@ -1225,8 +1303,17 @@ public class MainActivity extends Activity {
                         i = getPackageManager().getLaunchIntentForPackage(id);
                     }
                     if (i == null) { toast("Can't open that app"); return; }
-                    i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                    start(i, "Can't open that app");
+                    i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    Bundle opts = null;
+                    if (w > 0 && h > 0) {
+                        float d = getResources().getDisplayMetrics().density;
+                        try {
+                            opts = android.app.ActivityOptions.makeScaleUpAnimation(web, Math.round(x * d), Math.round(y * d),
+                                    Math.round(w * d), Math.round(h * d)).toBundle();
+                        } catch (Throwable ignored) { }
+                    }
+                    try { startActivity(i, opts); }
+                    catch (Exception e) { toast("Can't open that app"); }
                 }
             });
         }
@@ -1274,6 +1361,66 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void save(String key, String value) { prefs.edit().putString(key, value).apply(); }
+
+        @JavascriptInterface
+        public String loadBlob(String name) {
+            File f = blobFile(name);
+            if (f == null || !f.isFile()) return null;
+            try {
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                try {
+                    byte[] b = new byte[16384];
+                    int n;
+                    while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+                } finally { in.close(); }
+                return new String(bo.toByteArray(), "UTF-8");
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+
+        @JavascriptInterface
+        public void saveBlob(String name, String value) {
+            File f = blobFile(name);
+            if (f == null) return;
+            try {
+                if (value == null) f.delete();
+                else writeFile(f, value.getBytes("UTF-8"));
+            } catch (Throwable ignored) { }
+        }
+
+        /** The page's wallpaper, drawn in both orientations (base64 JPEG), for the next cold start. */
+        @JavascriptInterface
+        public void setBootImage(String portrait, String landscape) {
+            try {
+                writeFile(new File(getFilesDir(), "boot-p.jpg"), android.util.Base64.decode(portrait, android.util.Base64.DEFAULT));
+                writeFile(new File(getFilesDir(), "boot-l.jpg"), android.util.Base64.decode(landscape, android.util.Base64.DEFAULT));
+                prefs.edit().putString("bootMode", "img").apply();
+            } catch (Throwable ignored) { }
+        }
+
+        /** A custom photo wallpaper: the next cold start crops the saved file itself. */
+        @JavascriptInterface
+        public void setBootWallpaper(String url, boolean light) {
+            try {
+                String p = url == null ? "" : url.replaceFirst("^file://", "").replaceFirst("[?#].*$", "");
+                File f = new File(p);
+                if (!f.getCanonicalPath().startsWith(getFilesDir().getCanonicalPath() + File.separator)) return;
+                prefs.edit().putString("bootMode", "custom").putString("bootWall", f.getPath()).putBoolean("bootLight", light).apply();
+            } catch (Throwable ignored) { }
+        }
+
+        /** The page has drawn: drop the start-up picture behind it. */
+        @JavascriptInterface
+        public void ready() {
+            handler.postDelayed(new Runnable() {
+                public void run() {
+                    web.setBackgroundColor(0xFF000000);
+                    getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0A0A0B));
+                }
+            }, 500);
+        }
 
         @JavascriptInterface
         public void haptic() {
@@ -1490,7 +1637,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setLightBars(final boolean light) {
-            handler.post(new Runnable() { public void run() { lightBars = light; applySystemUi(); } });
+            handler.post(new Runnable() {
+                public void run() {
+                    if (lightBars != light) prefs.edit().putBoolean("lightBars", light).apply();
+                    lightBars = light; applySystemUi();
+                }
+            });
         }
 
         // ----- Lock screen -----

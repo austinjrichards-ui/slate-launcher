@@ -35,6 +35,11 @@ html, body {
   -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none;
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+/* Start-up: Android shows the wallpaper; the page fades in over it once its first frame is ready */
+html.boot, html.boot body { background: transparent; }
+html.boot body { opacity: 0; animation: bootShow .2s 2.5s forwards; }
+body { transition: opacity .2s ease-out; }
+@keyframes bootShow { to { opacity: 1; } }
 input { font: inherit; color: inherit; -webkit-user-select: text; user-select: text; }
 input::-webkit-search-cancel-button { display: none; }
 svg { display: block; }
@@ -110,6 +115,9 @@ body.dim #home { transform: scale(.94); filter: blur(10px); }
   font-size: calc(var(--icon) * .4); font-weight: 600; color: rgba(255,255,255,.9);
 }
 .has-img > .ic img { display: block; }
+.ic .ph { animation: phIn .2s .5s both; } /* letters only if an icon is slow, never as a flash */
+@keyframes phIn { from { opacity: 0; } }
+.tile.web.has-img .ph { animation: none; }
 .has-img > .ic .ph { display: none; }
 .legacy > .ic img { -webkit-mask: none; mask: none; object-fit: contain; }
 .tile.web.has-img .ph { display: block; background: #fff; font-size: 0; }

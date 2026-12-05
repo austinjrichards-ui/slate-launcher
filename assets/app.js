@@ -154,6 +154,7 @@
       copyText: function () {},
       openSettingsAction: function (a) { toast("Open " + a.replace("android.settings.", "")); },
       launch: function (id) { toast("Open " + id.split("/")[0].replace("mock.", "")); },
+      launchFrom: function (id) { toast("Open " + id.split("/")[0].replace("mock.", "")); },
       appInfo: function (p) { toast("App info"); },
       selfPackage: function () { return "app.slate.home"; },
       isDefaultHome: function () { return false; },
@@ -203,6 +204,9 @@
       usageAccess: function () { return true; },
       desktopMode: function () { return !!window.__dex; },
       dexOff: function () { return "settings"; },
+      loadBlob: function (k) { try { return localStorage.getItem("blob." + k); } catch (e) { return null; } },
+      saveBlob: function (k, v) { try { localStorage.setItem("blob." + k, v); } catch (e) {} },
+      setBootImage: function () { }, setBootWallpaper: function () { }, ready: function () { },
       getRecents: function () {
         var t = Date.now(), ps = ["spotify", "chrome", "youtube", "notes", "messages", "gallery", "gmail", "maps"];
         return JSON.stringify(ps.map(function (q, i) { return { pkg: "mock." + q, time: t - [4, 9, 35, 80, 200, 420, 1500, 3000][i] * 60e3 }; }));
@@ -279,10 +283,64 @@
     if (k === "custom") { var c = customWallCss(); if (c) return c; }
     var set = lightOn ? WALLS_LIGHT : WALLS; return set[k] || set.aurora;
   }
+  var booted = false, bootT;
+  function paintWall(css, W, H, veil) { // the CSS wallpaper drawn on a canvas, as base64 JPEG
+    var cv = document.createElement("canvas"), x = cv.getContext("2d"), m, layers = [];
+    var re = /radial-gradient\((\d+)% (\d+)% at (\d+)% (\d+)%, (#[0-9a-f]{6}) 0%, (rgba\([^)]*\)) 70%\)/gi;
+    var base = /(#[0-9a-f]{6})\s*$/i.exec(css);
+    cv.width = W; cv.height = H;
+    x.fillStyle = base ? base[1] : "#000"; x.fillRect(0, 0, W, H);
+    while ((m = re.exec(css))) layers.push(m);
+    layers.reverse().forEach(function (m) {
+      var rx = m[1] / 100 * W, ry = m[2] / 100 * H, cx = m[3] / 100 * W, cy = m[4] / 100 * H;
+      x.save(); x.translate(cx, cy); x.scale(rx, ry);
+      var g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, m[5]); g.addColorStop(0.7, m[6]);
+      x.fillStyle = g; x.fillRect(-cx / rx, -cy / ry, W / rx, H / ry);
+      x.restore();
+    });
+    x.fillStyle = veil; x.fillRect(0, 0, W, H);
+    return cv.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }
+  function bootImage() { // what Android shows the instant Slate starts, before the page has drawn
+    var wk = effWall(), cw = wk === "custom" && settings.customWall && settings.customWall.url;
+    var a = Math.min(innerWidth, innerHeight), b = Math.max(innerWidth, innerHeight);
+    var key = [wk, lightOn ? 1 : 0, cw || "", a, b].join("|");
+    if (!a || key === store.get("bootKey", "")) return;
+    try {
+      if (cw) call("setBootWallpaper", cw, lightOn);
+      else {
+        var css = wallFor(wk), veil = lightOn ? "rgba(255,255,255,.04)" : "rgba(0,0,0,.18)", s = 0.5;
+        call("setBootImage", paintWall(css, Math.round(a * s), Math.round(b * s), veil), paintWall(css, Math.round(b * s), Math.round(a * s), veil));
+      }
+      store.set("bootKey", key);
+    } catch (e) { }
+  }
+  function bootReady() { // fade the Home Screen in once the first page's icons are showing (at most 0.7 s)
+    var t0 = Date.now(), done = false;
+    function waiting(t) {
+      var it = t._item, c = it && it.t === "app" ? iconCache[it.id] : null;
+      return c === undefined || !!(c && c.icon && !t.classList.contains("has-img"));
+    }
+    (function check() {
+      var pg = $$("#pager .page")[0];
+      if (pg && $$(".tile", pg).some(waiting) && Date.now() - t0 < 700) return setTimeout(check, 16);
+      if (done) return;
+      done = true;
+      requestAnimationFrame(function () {
+        booted = true;
+        document.documentElement.classList.remove("boot");
+        call("ready");
+        setTimeout(bootImage, 1500);
+        setTimeout(revalidateIcons, 3000);
+      });
+    })();
+  }
   function effWall() { var f = typeof curFocus === "function" && curFocus(); return f && f.wall && (f.wall !== "custom" || settings.customWall) ? f.wall : settings.wall; }
   function applyWall() {
     var wk = effWall(), photo = wk === "custom" && settings.customWall;
     $("#wall").style.background = wallFor(wk);
+    if (booted) { clearTimeout(bootT); bootT = setTimeout(bootImage, 1500); }
     var lw = $("#lkWall");
     if (lw) lw.style.background = wallFor(wk);
     // Light theme on a dark photo: keep labels, status bar and lock screen text white
@@ -327,6 +385,7 @@
   // ---------- Insets & status bar ----------
   var insets = { top: 0, bottom: 0 };
   window.setInsets = function (top, bottom) {
+    if (booted && insets.top === (+top || 0) && insets.bottom === (+bottom || 0)) return;
     insets.top = +top || 0; insets.bottom = +bottom || 0;
     var root = document.documentElement.style;
     root.setProperty("--sat", (slateSB() ? 0 : insets.top) + "px");
@@ -872,7 +931,8 @@
     photoBusy = false;
     setTimeout(renderStandbyPhoto, 0);
     p = typeof p === "string" ? parse(p, {}) : (p || {});
-    if (safeImg(p.data)) photo = p; else if (p.count === 0) photo = { empty: true };
+    if (safeImg(p.data)) { photo = p; if (p.data.length < 1500000) call("saveBlob", "photo", JSON.stringify(p)); }
+    else if (p.count === 0) photo = { empty: true };
     photoAt = Date.now();
     renderPhotosW();
   };
@@ -1049,8 +1109,35 @@
     if (d.kind === "legacy") tile.classList.add("legacy");
     img.onload = function () { tile.classList.add("has-img"); };
     img.src = d.icon;
+    if (img.complete && img.naturalWidth) tile.classList.add("has-img"); // already decoded: no placeholder frame
+  }
+  var iconDisk = parse(call("loadBlob", "icons") || "null", null) || {}, iconDiskT, fromDisk = {};
+  function iconKey(id) {
+    var a = appById[id], st = settings.iconStyle || "default";
+    return st + (st === "tinted" ? tintColor() : "") + "|" + id + "|" + ((a && a.upd) || 0);
+  }
+  function saveIconDisk() {
+    clearTimeout(iconDiskT);
+    iconDiskT = setTimeout(function () {
+      var keep = {};
+      Object.keys(iconDisk).forEach(function (k) { var id = k.split("|")[1]; if (appById[id] && iconKey(id) === k) keep[k] = iconDisk[k]; });
+      iconDisk = keep;
+      call("saveBlob", "icons", JSON.stringify(keep));
+    }, 2500);
+  }
+  function revalidateIcons() { // icons from last time may be out of date (a new icon theme): check them quietly
+    var ids = Object.keys(fromDisk).filter(function (id) { return (settings.iconStyle || "default") === "default"; }), changed = false;
+    fromDisk = {};
+    (function next() {
+      var id = ids.shift();
+      if (!id) { if (changed) { saveIconDisk(); refreshIcons(); } return; }
+      var d = parse(call("getIcon", id), null);
+      if (d && d.icon && iconCache[id] && d.icon !== iconCache[id].icon) { iconDisk[iconKey(id)] = d; changed = true; }
+      setTimeout(next, 40);
+    })();
   }
   function wantIcon(tile, id) {
+    if (iconCache[id] === undefined) { var dk = iconDisk[iconKey(id)]; if (dk && dk.icon) { iconCache[id] = dk; fromDisk[id] = 1; } }
     if (iconCache[id] !== undefined) return applyIcon(tile, iconCache[id]);
     (iconWait[id] = iconWait[id] || []).push(tile);
     if (iconWait[id].length === 1) iconQueue.push(id);
@@ -1064,6 +1151,7 @@
       function done(d) {
         if (gen === iconGen) {
           iconCache[id] = d;
+          if (d && d.icon) { iconDisk[iconKey(id)] = d; saveIconDisk(); }
           (iconWait[id] || []).forEach(function (t) { applyIcon(t, d); });
           delete iconWait[id];
         }
@@ -1122,18 +1210,19 @@
       t.appendChild(m);
     }
     bindTile(t, {
-      tap: function () { openItem(it); },
+      tap: function () { openItem(it, t); },
       long: function () { showTileMenu(t, it, where); },
       draggable: where === "home" || where === "dock" || where === "folder"
     });
     return t;
   }
-  function openItem(it) {
-    if (it.t === "app") launch(it.id); else call("openUrl", it.url);
+  function openItem(it, tile) {
+    if (it.t === "app") launch(it.id, tile); else call("openUrl", it.url);
   }
   var recents = store.get("recents", []);
-  function launch(id) {
-    call("launch", id);
+  function launch(id, tile) { // with a tile, the app zooms out of its icon
+    var ic = tile && tile.querySelector(".ic"), r = ic && ic.getBoundingClientRect();
+    if (r && r.width) call("launchFrom", id, r.left, r.top, r.width, r.height); else call("launch", id);
     recents = [id].concat(recents.filter(function (r) { return r !== id; })).slice(0, 8);
     store.set("recents", recents);
   }
@@ -1308,18 +1397,18 @@
     i = recents.indexOf(a.id);
     return i >= 0 ? 100 + i : 1000;
   }
-  function libTap(a) {
+  function libTap(a, tile) {
     if (pickMode) {
       if (!onHomeOrDock(a.id)) { layout.home.push(appItem(a)); saveLayout(); renderHome(); toast(a.label + " added to Home Screen"); }
       else toast(a.label + " is already on your Home Screen");
       setPick(false); closeCatView();
-    } else { closeCatView(); launch(a.id); }
+    } else { launch(a.id, tile); setTimeout(closeCatView, 400); }
   }
   function libTile(a, cls) {
     var t = makeTile(a.label, cls);
     wantIcon(t, a.id);
     t._item = appItem(a);
-    bindTile(t, { tap: function () { libTap(a); }, long: function () { showTileMenu(t, appItem(a), "library"); } });
+    bindTile(t, { tap: function () { libTap(a, t); }, long: function () { showTileMenu(t, appItem(a), "library"); } });
     return t;
   }
   function libGroups() {
@@ -1352,7 +1441,7 @@
         r.querySelector(".ph").textContent = a.label.charAt(0).toUpperCase();
         wantIcon(r, a.id);
         r._item = appItem(a);
-        bindTile(r, { tap: function () { libTap(a); }, long: function () { showTileMenu(r, appItem(a), "library"); } });
+        bindTile(r, { tap: function () { libTap(a, r); }, long: function () { showTileMenu(r, appItem(a), "library"); } });
         g.appendChild(r);
       });
       if (!g.children.length) g.appendChild(el("div", "lib-note", "No apps found"));
@@ -2074,7 +2163,7 @@
     list.forEach(function (r) {
       var t = makeTile(r.app.label, "rm-tile");
       wantIcon(t, r.app.id);
-      t.addEventListener("click", function (e) { e.stopPropagation(); closeCC(); launch(r.app.id); });
+      t.addEventListener("click", function (e) { e.stopPropagation(); launch(r.app.id, t); setTimeout(closeCC, 400); });
       b.querySelector(".rm-apps").appendChild(t);
     });
   }
@@ -2327,7 +2416,7 @@
     list.forEach(function (a) {
       var t = makeTile(a.label);
       wantIcon(t, a.id);
-      bindTile(t, { tap: function () { launch(a.id); closeSpot(); } });
+      bindTile(t, { tap: function () { launch(a.id, t); setTimeout(closeSpot, 400); } });
       g.appendChild(t);
     });
     return g;
@@ -3049,8 +3138,13 @@
     loadWeather(false);
     buildCC();
     checkDefault();
-    renderHome();
     loadEvents();
+    if (hasWidget("photos")) {
+      photoOK = !!call("hasPermission", "photos");
+      var lastPhoto = photoOK ? parse(call("loadBlob", "photo") || "null", null) : null;
+      if (lastPhoto && safeImg(lastPhoto.data)) photo = lastPhoto;
+    }
+    renderHome();
     loadPhoto(false);
     if (settings.lockScreen && lockInfo().locked) window.onLockState(true);
     call("setLockScreen", !!settings.lockScreen);
@@ -3075,6 +3169,7 @@
     tapOnly($("#lkTorch"), function () { haptic(); call("control", "torch", 0); });
     $("#focusPop").addEventListener("click", function (e) { if (!e.target.closest(".fo-pill")) closeFocusPop(); });
     applyFocus(); focusCheck();
+    bootReady();
     tapOnly($("#lkCam"), function () { call("control", "camera", 0); });
     $("#lkTorch").innerHTML = I("torch");
     $("#lkCam").innerHTML = I("camera");
@@ -3128,7 +3223,11 @@
       closeSpot();
     });
     $("#libSearch").addEventListener("input", renderLibrary);
-    window.addEventListener("resize", scheduleLayout);
+    var lastW = innerWidth;
+    window.addEventListener("resize", function () {
+      if (innerWidth !== lastW) { lastW = innerWidth; clearTimeout(layoutTimer); renderHome(); } // rotated: before the next frame
+      else scheduleLayout();
+    });
   }
   init();
 })();
