@@ -37,6 +37,7 @@
     search: '<circle fill="none" stroke-width="2.2" cx="10.8" cy="10.8" r="6.6"/><path fill="none" stroke-width="2.2" stroke-linecap="round" d="M15.8 15.8l4.6 4.6"/>',
     sparkle: '<path fill="currentColor" d="M11 3.5l1.7 4.9 4.9 1.7-4.9 1.7L11 16.7l-1.7-4.9-4.9-1.7 4.9-1.7z"/><path fill="currentColor" d="M18.2 14.6l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/>',
     globe: '<circle fill="none" stroke-width="1.8" cx="12" cy="12" r="8.6"/><path fill="none" stroke-width="1.6" d="M3.4 12h17.2M12 3.4c2.4 2.4 3.6 5.3 3.6 8.6s-1.2 6.2-3.6 8.6c-2.4-2.4-3.6-5.3-3.6-8.6S9.6 5.8 12 3.4z"/>',
+    contrast: '<circle fill="none" stroke-width="1.8" cx="12" cy="12" r="8.6"/><path fill="currentColor" d="M12 3.4a8.6 8.6 0 0 1 0 17.2z"/>',
     stack: '<rect fill="none" stroke-width="1.8" x="7.5" y="3.5" width="13" height="13" rx="3"/><path fill="none" stroke-width="1.8" stroke-linecap="round" d="M16.5 20.5H6.5a3 3 0 0 1-3-3v-10"/>',
     plus: '<path fill="none" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/>',
     x: '<path fill="none" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>',
@@ -189,6 +190,7 @@
       },
       openPhoto: function () { toast("Open photo"); },
       usageAccess: function () { return true; },
+      desktopMode: function () { return false; },
       getRecents: function () {
         var t = Date.now(), ps = ["spotify", "chrome", "youtube", "notes", "messages", "gallery", "gmail", "maps"];
         return JSON.stringify(ps.map(function (q, i) { return { pkg: "mock." + q, time: t - [4, 9, 35, 80, 200, 420, 1500, 3000][i] * 60e3 }; }));
@@ -221,7 +223,7 @@
     unit: /^en-(US|LR)|^my/i.test(lang) ? "F" : "C",
     clock: /^en-(US|CA|AU|NZ|PH|IN)/i.test(lang) ? "12" : "24",
     loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true, theme: "dark",
-    customWall: null, iconSize: "m", colsDelta: 0, labels: true, dockRecents: true, iconStyle: "default", tint: "auto"
+    customWall: null, iconSize: "m", colsDelta: 0, labels: true, dockRecents: true, dock: true, iconStyle: "default", tint: "auto"
   }, store.get("settings", {}));
   function saveSettings() { store.set("settings", settings); }
 
@@ -305,22 +307,31 @@
     applyWall();
     renderClockW();
   }
-  window.onSystemTheme = function () { applyTheme(); scheduleLayout(); };
+  window.onSystemTheme = function () { applyTheme(); checkDesk(); scheduleLayout(); };
 
   // ---------- Insets & status bar ----------
   var insets = { top: 0, bottom: 0 };
   window.setInsets = function (top, bottom) {
     insets.top = +top || 0; insets.bottom = +bottom || 0;
     var root = document.documentElement.style;
-    root.setProperty("--sat", (settings.slateSB ? 0 : insets.top) + "px");
+    root.setProperty("--sat", (slateSB() ? 0 : insets.top) + "px");
     root.setProperty("--sab", insets.bottom + "px");
-    root.setProperty("--sbh", settings.slateSB ? "30px" : "0px");
+    root.setProperty("--sbh", slateSB() ? "30px" : "0px");
     scheduleLayout();
   };
+  var desk = false; // Samsung DeX: it brings its own status bar and taskbar
+  function slateSB() { return !!settings.slateSB && !desk; }
   function applyStatusBarSetting() {
-    document.body.classList.toggle("no-sb", !settings.slateSB);
-    call("setStatusBarHidden", !!settings.slateSB);
+    document.body.classList.toggle("no-sb", !slateSB());
+    document.body.classList.toggle("nodock", desk || settings.dock === false);
+    call("setStatusBarHidden", slateSB());
     window.setInsets(insets.top, insets.bottom);
+  }
+  function checkDesk() {
+    var d = !!call("desktopMode");
+    if (d === desk) return false;
+    desk = d; applyStatusBarSetting(); scheduleLayout();
+    return true;
   }
 
   var controls = {};
@@ -329,7 +340,7 @@
     renderStatusIcons();
     if (ccOpen()) renderCC();
     var lt = $("#lkTorch");
-    if (lt) lt.classList.toggle("on", !!controls.torch);
+    if (lt) { lt.classList.toggle("on", !!controls.torch); lt.style.visibility = controls.hasTorch === false ? "hidden" : ""; }
   }
   function renderStatusIcons() {
     var w = $("#sbWifi");
@@ -1817,6 +1828,7 @@
       '<div class="mod media-mod" id="ccMedia"></div>' +
       '<button class="mod red" data-c="rotation" style="grid-area:rot" aria-label="Rotation lock">' + I("rotlock") + "</button>" +
       '<button class="mod" data-c="torch" style="grid-area:torch" aria-label="Flashlight">' + I("torch") + "</button>" +
+      '<button class="mod" data-c="darkmode" style="grid-area:torch" aria-label="Dark Mode" hidden>' + I("contrast") + "</button>" +
       '<div class="mod slider" id="slBright" data-c="brightness" style="grid-area:bri"><div class="fill"></div>' + I("sun") + "</div>" +
       '<div class="mod slider" id="slVol" data-c="volume" style="grid-area:vol"><div class="fill"></div>' + I("speaker") + "</div>" +
       '<button class="mod" data-c="timer" style="grid-area:timer" aria-label="Timer">' + I("timer") + "</button>" +
@@ -1836,6 +1848,11 @@
     if (c === "edit") { closeCC(); goPage(0); return setEditing(true); }
     if (c === "slate") { closeCC(); return openSheet(); }
     if (c === "recents") { closeCC(); return openSwitcher(); }
+    if (c === "darkmode") {
+      haptic();
+      settings.theme = lightOn ? "dark" : "light"; saveSettings(); applyTheme(); renderCC();
+      return toast(lightOn ? "Light Mode" : "Dark Mode");
+    }
     if (c === "timer" || c === "camera" || c === "calculator") { closeCC(); return call("control", c, 0); }
     if (c === "dnd" && !controls.dndAccess) { toast("Allow Do Not Disturb access for Slate"); return call("control", "dndAccess", 0); }
     if (c === "rotation" && !controls.canWrite) { toast("Allow Slate to modify system settings"); return call("control", "writeSettings", 0); }
@@ -1871,8 +1888,10 @@
     function set(name, on) { var b = $('[data-c="' + name + '"]', g); if (b) b.classList.toggle("on", !!on); }
     set("airplane", c.airplane); set("wifi", c.wifi); set("bt", c.bt); set("dnd", c.dnd);
     set("rotation", c.rotationLocked); set("torch", c.torch);
-    var torch = $('[data-c="torch"]', g);
-    if (torch) torch.classList.toggle("disabled", c.hasTorch === false);
+    var noTorch = c.hasTorch === false;
+    $('[data-c="torch"]', g).hidden = noTorch;
+    $('[data-c="darkmode"]', g).hidden = !noTorch;
+    set("darkmode", !lightOn);
     var br = $("#slBright"), vol = $("#slVol");
     if (!br._dragging) setSlider(br, c.brightness || 0);
     if (!vol._dragging) setSlider(vol, c.volume || 0);
@@ -2284,7 +2303,8 @@
 
     s.appendChild(group("Status Bar", [
       swrow("Use Slate Status Bar", settings.slateSB, function (v) { settings.slateSB = v; saveSettings(); applyStatusBarSetting(); })
-    ], "Hides Samsung's status bar on the Home Screen and shows Slate's instead."));
+    ], desk ? "Samsung DeX is on, so Slate uses Samsung's status bar and taskbar. Turn DeX off in the quick panel to get Slate's back."
+      : "Hides Samsung's status bar on the Home Screen and shows Slate's instead."));
 
     var name = el("div", "srow", '<input id="sWebName" placeholder="Name (e.g. News)" autocomplete="off">');
     var url = el("div", "srow", '<input id="sWebUrl" placeholder="Address (e.g. bbc.com)" autocomplete="off" spellcheck="false" inputmode="url">');
@@ -2307,6 +2327,7 @@
       segrow("Icon Size", [["s", "Small"], ["m", "Default"], ["l", "Large"]], settings.iconSize, function (v) { settings.iconSize = v; relayout(); }),
       segrow("Icons per Row", [["-1", "Fewer"], ["0", "Default"], ["1", "More"]], String(settings.colsDelta || 0), function (v) { settings.colsDelta = +v; relayout(); }),
       swrow("Show App Names", settings.labels !== false, function (v) { settings.labels = v; saveSettings(); renderHome(); }),
+      swrow("Show Dock", settings.dock !== false, function (v) { settings.dock = v; saveSettings(); applyStatusBarSetting(); renderHome(); }),
       swrow("Recent Apps in Dock", settings.dockRecents && !!sysRecents, function (v) {
         settings.dockRecents = v; saveSettings();
         if (v && !sysRecents) { toast("Allow Usage Access for Slate"); call("control", "usageAccess", 0); }
@@ -2544,7 +2565,7 @@
     goPage(0);
   };
   window.onResume = function () {
-    updateTime(); loadWeather(false); refreshControls(); checkDefault(); loadEvents(); renderMusicW();
+    checkDesk(); updateTime(); loadWeather(false); refreshControls(); checkDefault(); loadEvents(); renderMusicW();
     if (hasWidget("photos") && (!photo || Date.now() - photoAt > 30 * 60e3)) loadPhoto(!!photo);
     if ($("#nc").classList.contains("open")) renderNC();
     if (lock.shown) renderLock();
@@ -2574,6 +2595,7 @@
     applyWall();
     var ins = parse(call("getInsets"), { top: 0, bottom: 0 }) || {};
     insets = { top: ins.top || 0, bottom: ins.bottom || 0 };
+    desk = !!call("desktopMode");
     applyStatusBarSetting();
     $("#pillLbl").innerHTML = I("search") + "Search";
     $("#libIcon").innerHTML = I("search");

@@ -250,6 +250,8 @@ body.editing .wminus { display: grid; }
 #dock { display: flex; gap: 22px; min-width: 108px; min-height: var(--icon); justify-content: center; }
 #dockRec { display: flex; gap: 22px; align-items: center; align-self: stretch; }
 #dockRec:empty, body.editing #dockRec { display: none; }
+body.nodock #dockBar { display: none; }
+.mod[hidden] { display: none; }
 #dockRec .lb { display: none; }
 #dockRec .tile { padding: 0; }
 .dsep { width: 1px; align-self: stretch; margin: 2px 0; background: rgba(255,255,255,.24); }

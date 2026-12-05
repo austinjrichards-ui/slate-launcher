@@ -1314,6 +1314,21 @@ public class MainActivity extends Activity {
 
         // ----- Theme -----
 
+        /** True while Samsung DeX (desktop mode, with its own taskbar and windowed apps) is on. */
+        @JavascriptInterface
+        public boolean desktopMode() {
+            try {
+                Configuration cfg = getResources().getConfiguration();
+                Class<?> c = cfg.getClass();
+                if (c.getField("SEM_DESKTOP_MODE_ENABLED").getInt(c) == c.getField("semDesktopModeEnabled").getInt(cfg)) return true;
+            } catch (Throwable ignored) { }
+            try {
+                return android.os.Build.VERSION.SDK_INT >= 24 && (Boolean) Activity.class.getMethod("isInMultiWindowMode").invoke(MainActivity.this);
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public boolean systemDark() {
             return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
