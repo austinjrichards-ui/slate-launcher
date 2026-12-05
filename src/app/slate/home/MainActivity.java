@@ -1143,6 +1143,21 @@ public class MainActivity extends Activity {
             if (cm != null && text != null) cm.setPrimaryClip(ClipData.newPlainText("Result", text));
         }
 
+        /** Apps can't switch DeX off, so open the quick panel where its tile lives (Settings if that fails). */
+        @JavascriptInterface
+        public void dexOff() {
+            handler.post(new Runnable() {
+                public void run() {
+                    try {
+                        Object sb = getSystemService("statusbar");
+                        sb.getClass().getMethod("expandSettingsPanel").invoke(sb);
+                    } catch (Throwable t) {
+                        openSettingsPage("android.settings.SETTINGS", null);
+                    }
+                }
+            });
+        }
+
         /** Opens an Android settings page by its intent action (android.settings.*). */
         @JavascriptInterface
         public void openSettingsAction(final String action) {

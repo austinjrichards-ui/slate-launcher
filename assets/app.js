@@ -201,7 +201,8 @@
       },
       openPhoto: function () { toast("Open photo"); },
       usageAccess: function () { return true; },
-      desktopMode: function () { return false; },
+      desktopMode: function () { return !!window.__dex; },
+      dexOff: function () { },
       getRecents: function () {
         var t = Date.now(), ps = ["spotify", "chrome", "youtube", "notes", "messages", "gallery", "gmail", "maps"];
         return JSON.stringify(ps.map(function (q, i) { return { pkg: "mock." + q, time: t - [4, 9, 35, 80, 200, 420, 1500, 3000][i] * 60e3 }; }));
@@ -336,14 +337,14 @@
   function slateSB() { return !!settings.slateSB && !desk; }
   function applyStatusBarSetting() {
     document.body.classList.toggle("no-sb", !slateSB());
-    document.body.classList.toggle("nodock", desk || settings.dock === false);
+    document.body.classList.add("nodock");
     call("setStatusBarHidden", slateSB());
     window.setInsets(insets.top, insets.bottom);
   }
   function checkDesk() {
     var d = !!call("desktopMode");
     if (d === desk) return false;
-    desk = d; applyStatusBarSetting(); scheduleLayout();
+    desk = d; applyStatusBarSetting(); checkDefault(); scheduleLayout();
     return true;
   }
 
@@ -968,6 +969,7 @@
   }
   function reconcile() {
     if (!layout.widgets) layout.widgets = defaultWidgets();
+    if (layout.dock.length) { layout.home = layout.dock.concat(layout.home); layout.dock = []; saveLayout(); } // the Dock is gone: its apps lead page one
     if (!apps.length) return;
     var valid = function (it) { return it.t !== "app" || !!appById[it.id]; };
     layout.dock = layout.dock.filter(valid);
@@ -1203,7 +1205,7 @@
   function renderDockRecents() {
     var box = $("#dockRec");
     box.innerHTML = "";
-    if (!settings.dockRecents || !sysRecents || !sysRecents.length) return;
+    return; // no Dock any more
     var inDock = {};
     layout.dock.forEach(function (it) { if (it.t === "app" && appById[it.id]) inDock[appById[it.id].pkg] = 1; });
     var list = sysRecents.filter(function (r) { return !inDock[r.app.pkg]; });
@@ -2508,14 +2510,8 @@
       segrow("Icons per Row", [["-1", "Fewer"], ["0", "Default"], ["1", "More"]], String(settings.colsDelta || 0), function (v) { settings.colsDelta = +v; relayout(); }),
       swrow("Show App Names", settings.labels !== false, function (v) { settings.labels = v; saveSettings(); renderHome(); }),
       swrow("Notification Badges", settings.badges !== false, function (v) { settings.badges = v; saveSettings(); loadBadges(); applyBadges(); }),
-      swrow("Show Dock", settings.dock !== false, function (v) { settings.dock = v; saveSettings(); applyStatusBarSetting(); renderHome(); }),
-      swrow("Recent Apps in Dock", settings.dockRecents && !!sysRecents, function (v) {
-        settings.dockRecents = v; saveSettings();
-        if (v && !sysRecents) { toast("Allow Usage Access for Slate"); call("control", "usageAccess", 0); }
-        renderDock();
-      })
     ], (settings.iconStyle === "tinted" ? "Tinted colours every icon to match; Auto follows your wallpaper. " : settings.iconStyle === "dark" ? "Dark puts every icon on a dark background. " : "") +
-      colsFor(true, sw) + " icons per row in portrait, " + colsFor(false, lw) + " in landscape. Recent Apps in Dock adds the apps you used last to the end of the Dock; Control Center's Recent Apps button shows more. Both need Usage Access."));
+      colsFor(true, sw) + " icons per row in portrait, " + colsFor(false, lw) + " in landscape. Your tablet's own taskbar replaces Slate's Dock."));
 
     s.appendChild(group("Home Screen", [
       srow("Edit Home Screen", null, function () { closeSheet(); goPage(0); setEditing(true); }, "blue"),
@@ -3021,7 +3017,9 @@
     loadApps(); reconcile(); renderHome();
   };
   function checkDefault() {
-    var b = $("#banner"), show = !call("isDefaultHome");
+    var b = $("#banner"), show = desk || !call("isDefaultHome");
+    $("#bannerTxt").textContent = desk ? "DeX is on, so apps open in windows" : "Make Slate your home screen";
+    $("#btnMakeHome").textContent = desk ? "Turn Off" : "Set";
     if (b.classList.contains("show") !== show) { b.classList.toggle("show", show); scheduleLayout(); }
   }
 
@@ -3090,7 +3088,11 @@
         { label: "Add Website", icon: "globe", fn: function () { setEditing(false); openSheet("web"); } }
       ], false);
     });
-    tapOnly($("#btnMakeHome"), function () { call("openHomeSettings"); });
+    tapOnly($("#btnMakeHome"), function () {
+      if (!desk) return call("openHomeSettings");
+      call("dexOff");
+      toast("Tap DeX in the quick panel to turn it off");
+    });
     tapOnly($("#ncClear"), function () {
       var b = $("#ncClear");
       if (!ncClearArmed) { ncClearArmed = true; b.classList.add("confirm"); b.textContent = "Clear"; return; }

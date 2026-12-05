@@ -1,7 +1,7 @@
 # Slate
 
 A custom home screen (launcher) for Android tablets with an iPad-style layout: home pages with
-resizable widgets (clock, weather, calendar, music, photos, battery), folders, a dock, an App Library,
+resizable widgets (clock, weather, calendar, music, photos, battery), folders, an App Library,
 jiggle-to-edit, search (apps, ChatGPT, web), a lock screen, and pull-down Notification Center and
 Control Center with a Recent Apps view, Smart Stack widgets, search that also does maths, contacts and
 settings, Default, Dark or Tinted icons, notification badges, app quick actions, an App Library sorted
@@ -23,7 +23,7 @@ app icons come from the device.
 5. The lock screen shows when you wake the tablet from the Home Screen. Your PIN, fingerprint or
    face unlock still applies; turn it off in Settings → Lock Screen.
 6. Wallpaper, icon size, icons per row and app names: Settings sheet → Appearance and Icons & Grid.
-7. Recent apps (Control Center's Recent Apps button, and the end of the Dock) need Usage Access:
+7. Recent apps (Control Center's Recent Apps button) need Usage Access:
    Settings sheet → Permissions → Usage Access. Android shares only which apps were used and when,
    not live previews.
 8. Search finds contacts once you allow Contacts access (tap the prompt in Search, or Settings sheet →
@@ -35,10 +35,12 @@ app icons come from the device.
     categories. Tap a group's small icons to see all of it.
 12. StandBy: put the tablet on charge in landscape and leave it for 30 seconds. Swipe sideways for
     widgets, a photo or a big clock. It turns red at night. Turn it off in Settings → StandBy.
-13. Focus: Control Center → Focus. Each mode can turn on Do Not Disturb, hide apps, change the
+13. There's no Slate Dock: the tablet's own taskbar does that job. If DeX is on, apps open in windows;
+    tap **Turn Off** on the Home Screen banner, then the DeX tile in the quick panel.
+14. Focus: Control Center → Focus. Each mode can turn on Do Not Disturb, hide apps, change the
     wallpaper and start on a schedule (tap a mode's slider button). Do Not Disturb needs access:
     Settings sheet → Permissions.
-14. To switch back: Settings sheet → **Default Home App** → One UI Home.
+15. To switch back: Settings sheet → **Default Home App** → One UI Home.
 
 ## Build
 
