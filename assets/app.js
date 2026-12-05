@@ -1307,7 +1307,34 @@
     applyBadges();
   }
 
-  function renderHome() {
+  // ---------- Motion: things glide to their new places instead of jumping ----------
+  var SPRING = "cubic-bezier(.32,.72,0,1)";
+  function flipSnap(els) { return els.map(function (e) { return [e, e.getBoundingClientRect()]; }); }
+  function flipPlay(pairs, skip) {
+    pairs.forEach(function (p) {
+      var e = p[0], a = p[1];
+      if (e === skip || !e.isConnected) return;
+      if (e._flip) e._flip.cancel();
+      var b = e.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      if ((Math.abs(dx) < 1 && Math.abs(dy) < 1) || Math.abs(dx) > innerWidth * 0.6 || !e.animate) return;
+      e._flip = e.animate([{ translate: dx + "px " + dy + "px" }, { translate: "0px 0px" }], { duration: 380, easing: SPRING });
+    });
+  }
+  function flipping(e) { return !!(e && e._flip && e._flip.playState === "running"); }
+  function homeEls() { return $$("#pager .tile, #widgets .wslot"); }
+  function renderHome() { // same as before, but tiles and widgets that move glide there, and new ones grow in
+    var w0 = innerWidth, before = {}, keys = [];
+    homeEls().forEach(function (e) { var k = e._item || e._w; if (k) { keys.push(k); before[keys.length - 1] = e.getBoundingClientRect(); } });
+    renderHomeNow();
+    if (!booted || innerWidth !== w0 || !keys.length) return;
+    homeEls().forEach(function (e) {
+      var i = keys.indexOf(e._item || e._w);
+      if (i >= 0) return flipPlay([[e, before[i]]]);
+      var r = e.getBoundingClientRect();
+      if (e.animate && r.right > 0 && r.left < innerWidth) e.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }], { duration: 300, easing: SPRING });
+    });
+  }
+  function renderHomeNow() {
     computeGeo();
     renderDock();
     renderWidgets();
@@ -1465,17 +1492,18 @@
           wantIcon(m, a.id);
           mini.appendChild(m);
         });
-        mini.addEventListener("click", function () { openCatView(grp); });
+        mini.addEventListener("click", function () { openCatView(grp, card); });
         card.appendChild(mini);
       }
-      name.addEventListener("click", function () { openCatView(grp); });
+      name.addEventListener("click", function () { openCatView(grp, card); });
       box.appendChild(card); box.appendChild(name);
       g.appendChild(box);
     });
     applyBadges();
   }
   var catOpen = null;
-  function openCatView(grp) {
+  var catSrc = null;
+  function openCatView(grp, src) {
     if (lock.shown) return;
     catOpen = grp;
     var v = $("#catView"), gr = $("#cvGrid");
@@ -1486,9 +1514,17 @@
     gr.style.setProperty("--cols", cols);
     grp.all.forEach(function (a) { gr.appendChild(libTile(a)); });
     applyBadges();
+    catSrc = src || null;
+    zoomFrom(v, catSrc);
     v.classList.add("open");
   }
-  function closeCatView() { catOpen = null; var v = $("#catView"); if (v) v.classList.remove("open"); }
+  function closeCatView() {
+    var v = $("#catView");
+    if (!v || !v.classList.contains("open")) { catOpen = null; return; }
+    catOpen = null;
+    zoomFrom(v, catSrc && catSrc.isConnected ? catSrc : null);
+    v.classList.remove("open");
+  }
   function setPick(on) {
     pickMode = on;
     var n = $("#libNote");
@@ -1513,7 +1549,12 @@
     normalizeFolders(); saveLayout(); renderHome();
     if (openFolderItem) { if (allTop().indexOf(openFolderItem) === -1) closeFolder(true); else renderFolderGrid(); }
   }
-  function removeItem(it) {
+  function removeItem(it, now) {
+    var t = !now && $$("#pager .tile").filter(function (x) { return x._item === it; })[0];
+    if (t && t.animate) {
+      t.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.4 }], { duration: 180, easing: "ease-in", fill: "forwards" });
+      return setTimeout(function () { removeItem(it, true); }, 170);
+    }
     removeEverywhere(it);
     afterChange();
     if (it.t === "app") toast("Moved to App Library");
@@ -1633,6 +1674,15 @@
     f.items.forEach(function (it) { g.appendChild(itemTile(it, "folder")); });
     applyBadges();
   }
+  function zoomFrom(ov, src) {
+    var pn = $(".fd-panel", ov), ic = src && (src.querySelector(".ic") || src), r = ic && ic.getBoundingClientRect();
+    if (!pn) return;
+    if (!r || !r.width || !pn.offsetWidth) return pn.style.removeProperty("--from");
+    var cx = pn.offsetLeft + pn.offsetWidth / 2, cy = pn.offsetTop + pn.offsetHeight / 2;
+    pn.style.setProperty("--from", "translate(" + Math.round(r.left + r.width / 2 - cx) + "px," + Math.round(r.top + r.height / 2 - cy) + "px) scale(" +
+      Math.max(0.08, r.width / pn.offsetWidth).toFixed(3) + ")");
+  }
+  function tileOf(it) { return $$("#pager .tile").filter(function (x) { return x._item === it; })[0]; }
   function openFolder(f, rename) {
     if (lock.shown) return;
     closeCtx();
@@ -1641,12 +1691,14 @@
     var n = $("#fdName");
     n.value = f.name || "Folder";
     n.readOnly = !(editing || rename);
+    zoomFrom($("#folder"), tileOf(f));
     $("#folder").classList.add("open");
     if (rename) setTimeout(function () { n.focus(); n.select(); }, 300);
   }
   function closeFolder(skipRender) {
     var f = openFolderItem, n = $("#fdName");
     n.blur();
+    if (f) zoomFrom($("#folder"), tileOf(f));
     $("#folder").classList.remove("open");
     openFolderItem = null;
     if (!f) return;
@@ -1701,6 +1753,12 @@
     if (!node) return;
     node.addEventListener("click", function (e) { e.stopPropagation(); fn(e); });
   }
+  // A tap acts on pointerup; the browser's click for that same tap comes after and would land on
+  // whatever just opened (a folder's backdrop closed it again at once). Swallow that one click.
+  var ghostUntil = 0;
+  document.addEventListener("click", function (e) {
+    if (Date.now() < ghostUntil) { ghostUntil = 0; e.stopPropagation(); e.preventDefault(); }
+  }, true);
   function bindTile(tile, o) {
     var timer, sx = 0, sy = 0, active = false, fired = false;
     tile.addEventListener("pointerdown", function (e) {
@@ -1721,7 +1779,7 @@
     });
     function end(e) {
       clearTimeout(timer); tile.classList.remove("pressed");
-      if (active && !fired && e.type === "pointerup" && !editing && o.tap) o.tap(tile);
+      if (active && !fired && e.type === "pointerup" && !editing && o.tap) { ghostUntil = Date.now() + 450; o.tap(tile); }
       active = false;
     }
     tile.addEventListener("pointerup", end);
@@ -1783,15 +1841,20 @@
       }
       clearTimeout(drag.outT); drag.outT = 0;
       var u = document.elementFromPoint(x, y), ft = u && u.closest("#fdGrid .tile");
-      if (ft && ft !== tile) {
+      if (ft && ft !== tile && !flipping(ft)) {
         var fr = ft.getBoundingClientRect(), fb = x < fr.left + fr.width / 2;
-        if (fb ? tile.nextSibling !== ft : ft.nextSibling !== tile) ft.parentNode.insertBefore(tile, fb ? ft : ft.nextSibling);
+        if (fb ? tile.nextSibling !== ft : ft.nextSibling !== tile) {
+          var fs = flipSnap($$(".tile", ft.parentNode));
+          ft.parentNode.insertBefore(tile, fb ? ft : ft.nextSibling);
+          flipPlay(fs, tile);
+        }
       }
       return;
     }
     var under = document.elementFromPoint(x, y), cont = under && under.closest("#dock, .grid.home");
     if (cont) {
       var t = under.closest(".tile");
+      if (flipping(t)) return;
       var full = cont.id === "dock" && tile.parentNode !== cont && $$(".tile", cont).length >= 6;
       if (t && t !== tile && t.parentNode === cont) {
         var ic = t.querySelector(".ic").getBoundingClientRect();
@@ -1808,7 +1871,11 @@
           clearMerge();
           if (!full) {
             var tr = t.getBoundingClientRect(), before = x < tr.left + tr.width / 2;
-            if (before ? tile.nextSibling !== t : t.nextSibling !== tile) cont.insertBefore(tile, before ? t : t.nextSibling);
+            if (before ? tile.nextSibling !== t : t.nextSibling !== tile) {
+              var hs = flipSnap($$(".tile", cont));
+              cont.insertBefore(tile, before ? t : t.nextSibling);
+              flipPlay(hs, tile);
+            }
           }
         }
       } else {
@@ -1880,9 +1947,13 @@
   function wdragMove(x, y) {
     wdrag.ghost.style.left = x - wdrag.ox + "px"; wdrag.ghost.style.top = y - wdrag.oy + "px";
     var u = document.elementFromPoint(x, y), s = u && u.closest(".wslot");
-    if (s && s !== wdrag.slot) {
+    if (s && s !== wdrag.slot && !flipping(s)) {
       var r = s.getBoundingClientRect(), before = x < r.left + r.width / 2;
-      if (before ? wdrag.slot.nextSibling !== s : s.nextSibling !== wdrag.slot) s.parentNode.insertBefore(wdrag.slot, before ? s : s.nextSibling);
+      if (before ? wdrag.slot.nextSibling !== s : s.nextSibling !== wdrag.slot) {
+        var ws = flipSnap($$(".wslot", s.parentNode));
+        s.parentNode.insertBefore(wdrag.slot, before ? s : s.nextSibling);
+        flipPlay(ws, wdrag.slot);
+      }
     }
   }
   function endWDrag() {
@@ -3169,6 +3240,16 @@
     tapOnly($("#lkTorch"), function () { haptic(); call("control", "torch", 0); });
     $("#focusPop").addEventListener("click", function (e) { if (!e.target.closest(".fo-pill")) closeFocusPop(); });
     applyFocus(); focusCheck();
+    $$(".overlay:not(#lock)").forEach(function (o) { // the lock screen runs its own slide away
+      var was = o.classList.contains("open"), t;
+      new MutationObserver(function () {
+        var now = o.classList.contains("open");
+        if (now === was) return;
+        was = now; clearTimeout(t);
+        if (now) o.classList.remove("closing");
+        else { o.classList.add("closing"); t = setTimeout(function () { o.classList.remove("closing"); }, 520); }
+      }).observe(o, { attributes: true, attributeFilter: ["class"] });
+    });
     bootReady();
     tapOnly($("#lkCam"), function () { call("control", "camera", 0); });
     $("#lkTorch").innerHTML = I("torch");
