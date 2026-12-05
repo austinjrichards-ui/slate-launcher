@@ -36,7 +36,8 @@ app icons come from the device.
 12. StandBy: put the tablet on charge in landscape and leave it for 30 seconds. Swipe sideways for
     widgets, a photo or a big clock. It turns red at night. Turn it off in Settings → StandBy.
 13. There's no Slate Dock: the tablet's own taskbar does that job. If DeX is on, apps open in windows;
-    tap **Turn Off** on the Home Screen banner, then the DeX tile in the quick panel.
+    tap **Turn Off** on the Home Screen banner. Slate opens Samsung's DeX switch if the tablet allows it;
+    otherwise swipe down twice and tap the DeX tile.
 14. Focus: Control Center → Focus. Each mode can turn on Do Not Disturb, hide apps, change the
     wallpaper and start on a schedule (tap a mode's slider button). Do Not Disturb needs access:
     Settings sheet → Permissions.

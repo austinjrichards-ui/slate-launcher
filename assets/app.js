@@ -202,7 +202,7 @@
       openPhoto: function () { toast("Open photo"); },
       usageAccess: function () { return true; },
       desktopMode: function () { return !!window.__dex; },
-      dexOff: function () { },
+      dexOff: function () { return "settings"; },
       getRecents: function () {
         var t = Date.now(), ps = ["spotify", "chrome", "youtube", "notes", "messages", "gallery", "gmail", "maps"];
         return JSON.stringify(ps.map(function (q, i) { return { pkg: "mock." + q, time: t - [4, 9, 35, 80, 200, 420, 1500, 3000][i] * 60e3 }; }));
@@ -3090,8 +3090,9 @@
     });
     tapOnly($("#btnMakeHome"), function () {
       if (!desk) return call("openHomeSettings");
-      call("dexOff");
-      toast("Tap DeX in the quick panel to turn it off");
+      var r = call("dexOff");
+      toast(r === "toggle" ? "Turning off DeX…" : r === "dex" ? "Turn off Samsung DeX here" : r === "panel" ? "Tap DeX in the quick panel to turn it off"
+        : "Open Connected devices → Samsung DeX and turn it off, or swipe down twice and tap DeX");
     });
     tapOnly($("#ncClear"), function () {
       var b = $("#ncClear");

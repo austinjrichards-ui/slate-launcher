@@ -139,7 +139,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         current = this;
         prefs = getSharedPreferences("slate", MODE_PRIVATE);
-        hideStatus = prefs.getBoolean("hideStatus", true);
+        hideStatus = prefs.getBoolean("hideStatus", true) && !isDesk();
+        if (!hideStatus) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); // the theme hides it
         lockEnabled = prefs.getBoolean("lockScreen", true);
         applyShowWhenLocked();
 
@@ -249,6 +250,8 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
         if (hideStatus) f |= View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        if (hideStatus) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         if (lightBars) { // dark system icons over a light theme
             f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             if (android.os.Build.VERSION.SDK_INT >= 26) f |= 0x10; // SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -288,6 +291,38 @@ public class MainActivity extends Activity {
         Intent i = new Intent(action);
         if (data != null) i.setData(data);
         if (!start(i, null)) start(new Intent(Settings.ACTION_SETTINGS), "Can't open settings");
+    }
+
+    /** Starts the first exported, enabled activity of pkg whose class name contains word (case ignored). */
+    private boolean startExported(String pkg, String word) {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(pkg, PackageManager.GET_ACTIVITIES);
+            if (pi.activities == null) return false;
+            for (ActivityInfo ai : pi.activities) {
+                String n = ai.name.toLowerCase(java.util.Locale.ROOT);
+                if (!ai.exported || !ai.enabled || !n.contains(word)) continue;
+                if (ai.permission != null && checkCallingOrSelfPermission(ai.permission) != PackageManager.PERMISSION_GRANTED) continue;
+                try {
+                    startActivity(new Intent().setClassName(pkg, ai.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return true;
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
+    /** True while Samsung DeX (desktop mode, with its own taskbar and windowed apps) is on. */
+    private boolean isDesk() {
+        try {
+            Configuration cfg = getResources().getConfiguration();
+            Class<?> c = cfg.getClass();
+            if (c.getField("SEM_DESKTOP_MODE_ENABLED").getInt(c) == c.getField("semDesktopModeEnabled").getInt(cfg)) return true;
+        } catch (Throwable ignored) { }
+        try {
+            return android.os.Build.VERSION.SDK_INT >= 24 && (Boolean) Activity.class.getMethod("isInMultiWindowMode").invoke(this);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private void copy(String text) {
@@ -1143,19 +1178,28 @@ public class MainActivity extends Activity {
             if (cm != null && text != null) cm.setPrimaryClip(ClipData.newPlainText("Result", text));
         }
 
-        /** Apps can't switch DeX off, so open the quick panel where its tile lives (Settings if that fails). */
+        /**
+         * There's no public API to switch DeX off. Try, in order: Samsung's own DeX toggle screen,
+         * a DeX page in Settings, the quick panel (where the DeX tile is), then Settings.
+         * Returns which one opened: "toggle", "dex", "panel" or "settings".
+         */
         @JavascriptInterface
-        public void dexOff() {
-            handler.post(new Runnable() {
-                public void run() {
-                    try {
-                        Object sb = getSystemService("statusbar");
-                        sb.getClass().getMethod("expandSettingsPanel").invoke(sb);
-                    } catch (Throwable t) {
-                        openSettingsPage("android.settings.SETTINGS", null);
-                    }
-                }
-            });
+        public String dexOff() {
+            String[][] tries = {
+                {"com.sec.android.desktopmode.uiservice", "modetoggle"},
+                {"com.sec.android.desktopmode.uiservice", "toggle"},
+                {"com.sec.android.desktopmode.uiservice", "setting"},
+                {"com.android.settings", "dex"},
+                {"com.android.settings", "desktopmode"}
+            };
+            for (String[] t : tries) if (startExported(t[0], t[1])) return t[1].contains("toggle") ? "toggle" : "dex";
+            try {
+                Object sb = getSystemService("statusbar");
+                sb.getClass().getMethod("expandSettingsPanel").invoke(sb);
+                return "panel";
+            } catch (Throwable ignored) { }
+            try { startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignored) { }
+            return "settings";
         }
 
         /** Opens an Android settings page by its intent action (android.settings.*). */
@@ -1248,7 +1292,7 @@ public class MainActivity extends Activity {
             handler.post(new Runnable() {
                 public void run() {
                     hideStatus = hide;
-                    prefs.edit().putBoolean("hideStatus", hide).apply();
+                    if (!isDesk()) prefs.edit().putBoolean("hideStatus", hide).apply(); // DeX's bar choice is temporary
                     applySystemUi();
                 }
             });
@@ -1437,18 +1481,7 @@ public class MainActivity extends Activity {
 
         /** True while Samsung DeX (desktop mode, with its own taskbar and windowed apps) is on. */
         @JavascriptInterface
-        public boolean desktopMode() {
-            try {
-                Configuration cfg = getResources().getConfiguration();
-                Class<?> c = cfg.getClass();
-                if (c.getField("SEM_DESKTOP_MODE_ENABLED").getInt(c) == c.getField("semDesktopModeEnabled").getInt(cfg)) return true;
-            } catch (Throwable ignored) { }
-            try {
-                return android.os.Build.VERSION.SDK_INT >= 24 && (Boolean) Activity.class.getMethod("isInMultiWindowMode").invoke(MainActivity.this);
-            } catch (Throwable t) {
-                return false;
-            }
-        }
+        public boolean desktopMode() { return isDesk(); }
 
         @JavascriptInterface
         public boolean systemDark() {
