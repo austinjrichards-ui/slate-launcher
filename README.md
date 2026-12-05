@@ -19,7 +19,7 @@ Needs Ubuntu/Debian packages `android-sdk-platform-23 aapt apksigner zipalign da
 ./build.sh   # produces Slate.apk
 ```
 
-`build.sh` signs with `slate.keystore` (created on first build, not committed). Keep that file:
+`build.sh` signs with `slate.keystore` (kept in this private repo). Keep that file:
 updates only install over an existing copy when they are signed with the same key.
 
 ## Layout
