@@ -1,7 +1,8 @@
 # Slate
 
 A custom home screen (launcher) for Android tablets with an iPad-style layout: home pages with
-resizable widgets (clock, weather, calendar, music, photos, battery), folders, an App Library,
+resizable widgets (clock, weather, calendar, music, photos, battery), folders, a dock, a taskbar over
+other apps, an App Library,
 jiggle-to-edit, search (apps, ChatGPT, web), a lock screen, and pull-down Notification Center and
 Control Center with a Recent Apps view, Smart Stack widgets, search that also does maths, contacts and
 settings, Default, Dark or Tinted icons, notification badges, app quick actions, an App Library sorted
@@ -35,7 +36,10 @@ app icons come from the device.
     categories. Tap a group's small icons to see all of it.
 12. StandBy: put the tablet on charge in landscape and leave it for 30 seconds. Swipe sideways for
     widgets, a photo or a big clock. It turns red at night. Turn it off in Settings → StandBy.
-13. There's no Slate Dock: the tablet's own taskbar does that job. If DeX is on, apps open in windows;
+13. Taskbar in other apps: Samsung's taskbar only works with One UI Home, so Slate has its own. Settings
+    sheet → Taskbar → Taskbar in Apps, then allow "Display over other apps". It shows your Dock apps (and
+    recent apps) above Back and Home; tap or swipe up the small bar to open it, or turn off Hide Until
+    Needed to keep it on screen (it then covers the bottom of apps). If DeX is on, apps open in windows;
     tap **Turn Off** on the Home Screen banner. Slate opens Samsung's DeX switch if the tablet allows it;
     otherwise swipe down twice and tap the DeX tile.
 14. Focus: Control Center → Focus. Each mode can turn on Do Not Disturb, hide apps, change the

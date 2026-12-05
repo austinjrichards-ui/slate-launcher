@@ -198,12 +198,22 @@ public class MainActivity extends Activity {
         registerReceivers();
         setupTorch();
         setupMedia();
+        if (taskbarWanted()) TaskbarService.start(this);
+    }
+
+    private boolean taskbarWanted() {
+        try {
+            return new JSONObject(prefs.getString("taskbar", "{}")).optBoolean("on") && Settings.canDrawOverlays(this);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         foreground = true;
+        TaskbarService.setSlateFront(true);
         applySystemUi();
         setupMedia();
         js("window.onResume&&onResume()");
@@ -216,6 +226,7 @@ public class MainActivity extends Activity {
         // Paused because the screen went off: Slate is still the app on top.
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm == null || pm.isInteractive()) foreground = false;
+        TaskbarService.setSlateFront(false);
         js("window.onPauseApp&&onPauseApp()");
     }
 
@@ -1376,6 +1387,21 @@ public class MainActivity extends Activity {
         public void save(String key, String value) { prefs.edit().putString(key, value).apply(); }
 
         @JavascriptInterface
+        public boolean overlayAllowed() { return Settings.canDrawOverlays(MainActivity.this); }
+
+        /** The taskbar over other apps: {on, auto, recents, light, apps:[ids]}. */
+        @JavascriptInterface
+        public void setTaskbar(String json) {
+            prefs.edit().putString("taskbar", json == null ? "{}" : json).commit();
+            handler.post(new Runnable() {
+                public void run() {
+                    if (taskbarWanted()) TaskbarService.start(MainActivity.this);
+                    else TaskbarService.stop(MainActivity.this);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public String loadBlob(String name) {
             File f = blobFile(name);
             if (f == null || !f.isFile()) return null;
@@ -1923,6 +1949,9 @@ public class MainActivity extends Activity {
                     break;
                 case "usageAccess":
                     openSettingsPage(Settings.ACTION_USAGE_ACCESS_SETTINGS, null);
+                    break;
+                case "overlay":
+                    openSettingsPage(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
                     break;
                 case "writeSettings":
                     openSettingsPage(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName()));

@@ -204,6 +204,7 @@
       usageAccess: function () { return true; },
       desktopMode: function () { return !!window.__dex; },
       dexOff: function () { return "settings"; },
+      overlayAllowed: function () { return !!window.__overlay; }, setTaskbar: function (j) { window.__taskbar = j; },
       loadBlob: function (k) { try { return localStorage.getItem("blob." + k); } catch (e) { return null; } },
       saveBlob: function (k, v) { try { localStorage.setItem("blob." + k, v); } catch (e) {} },
       setBootImage: function () { }, setBootWallpaper: function () { }, ready: function () { },
@@ -377,6 +378,7 @@
     if (l === lightOn && document.body.classList.contains("light") === l) return;
     lightOn = l;
     document.body.classList.toggle("light", l);
+    if (typeof syncTaskbar === "function") syncTaskbar();
     applyWall();
     renderClockW();
   }
@@ -397,7 +399,7 @@
   function slateSB() { return !!settings.slateSB && !desk; }
   function applyStatusBarSetting() {
     document.body.classList.toggle("no-sb", !slateSB());
-    document.body.classList.add("nodock");
+    document.body.classList.toggle("nodock", desk || settings.dock === false);
     call("setStatusBarHidden", slateSB());
     window.setInsets(insets.top, insets.bottom);
   }
@@ -1013,7 +1015,21 @@
     ["com.sec.android.app.popupcalculator", "com.google.android.calculator", "mock.calculator"]
   ];
   var layout = store.get("layout2", null);
-  function saveLayout() { store.set("layout2", layout); }
+  function saveLayout() { store.set("layout2", layout); syncTaskbar(); }
+  var tbT, tbLast = "";
+  function syncTaskbar() {
+    clearTimeout(tbT);
+    tbT = setTimeout(function () {
+      var on = !!settings.taskbar && !!call("overlayAllowed");
+      var cfg = on ? {
+        on: true, auto: settings.tbAuto !== false, light: lightOn,
+        recents: !!settings.dockRecents && !!sysRecents,
+        apps: (layout ? layout.dock : []).filter(function (it) { return it.t === "app" && appById[it.id]; }).map(function (it) { return it.id; })
+      } : { on: false };
+      var j = JSON.stringify(cfg);
+      if (j !== tbLast) { tbLast = j; call("setTaskbar", j); }
+    }, 300);
+  }
   function appItem(a) { return { t: "app", id: a.id }; }
   function allTop() { return layout.home.concat(layout.dock); }
   function allItems() {
@@ -1036,7 +1052,16 @@
   }
   function reconcile() {
     if (!layout.widgets) layout.widgets = defaultWidgets();
-    if (layout.dock.length) { layout.home = layout.dock.concat(layout.home); layout.dock = []; saveLayout(); } // the Dock is gone: its apps lead page one
+    if (settings.dockV !== 3) { // v10.1 moved the Dock's apps to the front of page one: put them back
+      settings.dockV = 3; settings.dock = true; saveSettings();
+      if (!layout.dock.length && apps.length) {
+        var picks = {};
+        DOCK_PICKS.forEach(function (g) { g.forEach(function (p) { picks[p] = 1; }); });
+        while (layout.dock.length < 6 && layout.home.length && layout.home[0].t === "app" && appById[layout.home[0].id] && picks[appById[layout.home[0].id].pkg]) layout.dock.push(layout.home.shift());
+        if (!layout.dock.length) DOCK_PICKS.forEach(function (g) { var a = firstInstalled(g); if (a && layout.dock.length < 5) { layout.home = layout.home.filter(function (x) { return !(x.t === "app" && x.id === a.id); }); layout.dock.push(appItem(a)); } });
+        saveLayout();
+      }
+    }
     if (!apps.length) return;
     var valid = function (it) { return it.t !== "app" || !!appById[it.id]; };
     layout.dock = layout.dock.filter(valid);
@@ -1301,7 +1326,7 @@
   function renderDockRecents() {
     var box = $("#dockRec");
     box.innerHTML = "";
-    return; // no Dock any more
+    if (!settings.dockRecents || !sysRecents || !sysRecents.length) return;
     var inDock = {};
     layout.dock.forEach(function (it) { if (it.t === "app" && appById[it.id]) inDock[appById[it.id].pkg] = 1; });
     var list = sysRecents.filter(function (r) { return !inDock[r.app.pkg]; });
@@ -2454,6 +2479,7 @@
     ["Weather Location", "city temperature celsius fahrenheit slate", "slate:Weather"],
     ["Add Widget", "widgets smart stack slate", "slate:gallery"],
     ["StandBy", "charging bedside night clock slate", "slate:StandBy"],
+    ["Taskbar", "dock bar bottom apps overlay slate", "slate:Taskbar"],
     ["Focus", "do not disturb work sleep personal schedule slate", "slate:Focus"],
     ["Slate Settings", "home screen launcher slate", "slate:"]
   ];
@@ -2634,6 +2660,18 @@
       return r;
     }), "Turn a Focus on from Control Center. Each one can silence notifications, hide apps, change the wallpaper and turn on by itself on a schedule."));
 
+    var tbOK = !!call("overlayAllowed");
+    s.appendChild(group("Taskbar", [
+      swrow("Taskbar in Apps", !!settings.taskbar && tbOK, function (v) {
+        settings.taskbar = v; saveSettings();
+        if (v && !call("overlayAllowed")) { toast("Allow Slate to display over other apps"); call("control", "overlay", 0); }
+        syncTaskbar(); renderSheet();
+      }),
+      settings.taskbar && tbOK ? swrow("Hide Until Needed", settings.tbAuto !== false, function (v) { settings.tbAuto = v; saveSettings(); syncTaskbar(); }) : null
+    ], "Samsung's taskbar only works with One UI Home, so Slate brings its own: your Dock apps" + (settings.dockRecents ? " and recent apps" : "") +
+      " above Back and Home in every app. " + (settings.tbAuto !== false ? "Tap or swipe up the small bar to show it. " : "It stays on screen and covers the bottom of apps. ") +
+      "Needs Display over other apps."));
+
     s.appendChild(group("StandBy", [
       swrow("StandBy", settings.standby !== false, function (v) { settings.standby = v; saveSettings(); }),
       swrow("Night Mode", settings.standbyNight !== false, function (v) { settings.standbyNight = v; saveSettings(); })
@@ -2677,8 +2715,14 @@
       segrow("Icons per Row", [["-1", "Fewer"], ["0", "Default"], ["1", "More"]], String(settings.colsDelta || 0), function (v) { settings.colsDelta = +v; relayout(); }),
       swrow("Show App Names", settings.labels !== false, function (v) { settings.labels = v; saveSettings(); renderHome(); }),
       swrow("Notification Badges", settings.badges !== false, function (v) { settings.badges = v; saveSettings(); loadBadges(); applyBadges(); }),
+      swrow("Show Dock", settings.dock !== false, function (v) { settings.dock = v; saveSettings(); applyStatusBarSetting(); renderHome(); }),
+      swrow("Recent Apps in Dock", settings.dockRecents && !!sysRecents, function (v) {
+        settings.dockRecents = v; saveSettings(); syncTaskbar();
+        if (v && !sysRecents) { toast("Allow Usage Access for Slate"); call("control", "usageAccess", 0); }
+        renderDock();
+      })
     ], (settings.iconStyle === "tinted" ? "Tinted colours every icon to match; Auto follows your wallpaper. " : settings.iconStyle === "dark" ? "Dark puts every icon on a dark background. " : "") +
-      colsFor(true, sw) + " icons per row in portrait, " + colsFor(false, lw) + " in landscape. Your tablet's own taskbar replaces Slate's Dock."));
+      colsFor(true, sw) + " icons per row in portrait, " + colsFor(false, lw) + " in landscape. Drag apps in or out of the Dock while editing the Home Screen."));
 
     s.appendChild(group("Home Screen", [
       srow("Edit Home Screen", null, function () { closeSheet(); goPage(0); setEditing(true); }, "blue"),
@@ -3165,7 +3209,7 @@
   };
   window.onResume = function () {
     appFg = true; lastTouch = Date.now(); focusCheck();
-    checkDesk(); updateTime(); checkDefault();
+    checkDesk(); updateTime(); checkDefault(); syncTaskbar();
     clearTimeout(resumeT);
     resumeT = setTimeout(function () { // after the first frames back on the Home Screen
       loadBadges(); applyBadges(); loadWeather(false); refreshControls(); loadEvents(); renderMusicW();
