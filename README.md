@@ -1,15 +1,20 @@
 # Slate
 
-A minimal custom home screen (launcher) for Android tablets: bold clock, ChatGPT/web ask bar,
-weather and battery widgets, a dock of favourite apps, and a searchable app drawer.
+A custom home screen (launcher) for Android tablets with an iPad-style layout: home pages with
+widgets, a dock, an App Library, jiggle-to-edit, search (apps, ChatGPT, web), and pull-down
+Notification Center and Control Center. All artwork is original; app icons come from the device.
 
 ![Preview](preview.png)
 
 ## Install on the tablet
 
 1. Copy `Slate.apk` to the tablet and open it. Allow "Install unknown apps" when asked.
-2. Open Slate and tap **Set as home**, then pick Slate. It now opens on every start.
-3. To switch back: Slate settings → **Choose default home app** → One UI Home.
+2. Open Slate and tap **Set**, then pick Slate. It now opens on every start.
+3. Pull down from the top left for Notification Center, top right for Control Center,
+   anywhere else for search. Long-press an icon to edit.
+4. For notifications and music controls, allow notification access (Settings sheet).
+   If the switch is greyed out: App info → ⋮ → **Allow restricted settings**, then retry.
+5. To switch back: Settings sheet → **Default Home App** → One UI Home.
 
 ## Build
 
@@ -25,6 +30,6 @@ updates only install over an existing copy when they are signed with the same ke
 ## Layout
 
 - `AndroidManifest.xml`, `src/` – the native launcher shell (WebView + bridge for apps, icons,
-  location, battery, ChatGPT handoff)
-- `assets/index.html` – the whole home screen UI
+  location, battery, ChatGPT handoff, notifications, media, quick controls)
+- `assets/index.html`, `app.css`, `app.js` – the home screen UI
 - `assets/fonts/` – Inter (SIL Open Font License)
