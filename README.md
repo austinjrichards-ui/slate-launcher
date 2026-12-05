@@ -3,7 +3,9 @@
 A custom home screen (launcher) for Android tablets with an iPad-style layout: home pages with
 resizable widgets (clock, weather, calendar, music, photos, battery), folders, a dock, an App Library,
 jiggle-to-edit, search (apps, ChatGPT, web), a lock screen, and pull-down Notification Center and
-Control Center, in portrait or landscape, with Dark, Light or Auto (sunset) themes. All artwork is original; app icons come from the device.
+Control Center with a Recent Apps view, in portrait or landscape, with Dark, Light or Auto (sunset)
+themes, your own photo as wallpaper, and adjustable icon size and grid. All artwork is original;
+app icons come from the device.
 
 ![Preview](preview.png)
 
@@ -18,7 +20,11 @@ Control Center, in portrait or landscape, with Dark, Light or Auto (sunset) them
    If the switch is greyed out: App info → ⋮ → **Allow restricted settings**, then retry.
 5. The lock screen shows when you wake the tablet from the Home Screen. Your PIN, fingerprint or
    face unlock still applies; turn it off in Settings → Lock Screen.
-6. To switch back: Settings sheet → **Default Home App** → One UI Home.
+6. Wallpaper, icon size, icons per row and app names: Settings sheet → Appearance and Icons & Grid.
+7. Recent apps (Control Center's Recent Apps button, and the end of the Dock) need Usage Access:
+   Settings sheet → Permissions → Usage Access. Android shares only which apps were used and when,
+   not live previews.
+8. To switch back: Settings sheet → **Default Home App** → One UI Home.
 
 ## Build
 

@@ -37,6 +37,7 @@
     search: '<circle fill="none" stroke-width="2.2" cx="10.8" cy="10.8" r="6.6"/><path fill="none" stroke-width="2.2" stroke-linecap="round" d="M15.8 15.8l4.6 4.6"/>',
     sparkle: '<path fill="currentColor" d="M11 3.5l1.7 4.9 4.9 1.7-4.9 1.7L11 16.7l-1.7-4.9-4.9-1.7 4.9-1.7z"/><path fill="currentColor" d="M18.2 14.6l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/>',
     globe: '<circle fill="none" stroke-width="1.8" cx="12" cy="12" r="8.6"/><path fill="none" stroke-width="1.6" d="M3.4 12h17.2M12 3.4c2.4 2.4 3.6 5.3 3.6 8.6s-1.2 6.2-3.6 8.6c-2.4-2.4-3.6-5.3-3.6-8.6S9.6 5.8 12 3.4z"/>',
+    stack: '<rect fill="none" stroke-width="1.8" x="7.5" y="3.5" width="13" height="13" rx="3"/><path fill="none" stroke-width="1.8" stroke-linecap="round" d="M16.5 20.5H6.5a3 3 0 0 1-3-3v-10"/>',
     plus: '<path fill="none" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/>',
     x: '<path fill="none" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>',
     info: '<circle fill="none" stroke-width="1.8" cx="12" cy="12" r="8.6"/><path fill="none" stroke-width="2" stroke-linecap="round" d="M12 11v5.4"/><circle fill="currentColor" cx="12" cy="7.8" r="1.2"/>',
@@ -64,7 +65,7 @@
   function I(name) { return '<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="0">' + (P[name] || "") + "</svg>"; }
 
   // ---------- Native bridge (with a browser stand-in for previews) ----------
-  var A = window.Android || makeMock();
+  var A = window.Android || (window.SlateMock = makeMock()); // mock only in desktop previews
   function call(fn) {
     try { return A[fn] ? A[fn].apply(A, Array.prototype.slice.call(arguments, 1)) : undefined; } catch (e) { return undefined; }
   }
@@ -174,6 +175,16 @@
         setTimeout(function () { window.onPhoto({ count: 24, index: i % 24, uri: "mock", taken: Date.now() - 40 * 864e5, data: "data:image/svg+xml," + encodeURIComponent(svg) }); }, 30);
       },
       openPhoto: function () { toast("Open photo"); },
+      usageAccess: function () { return true; },
+      getRecents: function () {
+        var t = Date.now(), ps = ["spotify", "chrome", "youtube", "notes", "messages", "gallery", "gmail", "maps"];
+        return JSON.stringify(ps.map(function (q, i) { return { pkg: "mock." + q, time: t - [4, 9, 35, 80, 200, 420, 1500, 3000][i] * 60e3 }; }));
+      },
+      pickWallpaper: function () {
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a55"/><stop offset=".55" stop-color="#d9778a"/><stop offset=".72" stop-color="#ffc58f"/></linearGradient><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9a08e"/><stop offset="1" stop-color="#1a2240"/></linearGradient></defs>' +
+          '<rect width="1000" height="1400" fill="url(#k)"/><circle cx="640" cy="900" r="70" fill="#ffe3b8"/><path d="M0 860l170-190 120 110 180-260 170 210 110-90 250 230v130H0z" fill="#3a3550"/><path d="M0 960l220-140 160 90 200-160 180 140 240-110v180H0z" fill="#262540"/><rect y="1000" width="1000" height="400" fill="url(#w)"/><path d="M590 1040h100M560 1080h160M600 1120h80" stroke="#ffe3b8" stroke-opacity=".5" stroke-width="6"/></svg>';
+        setTimeout(function () { window.onWallpaperPicked({ url: "data:image/svg+xml," + encodeURIComponent(svg), lum: .38 }); }, 30);
+      },
       getControls: function () { return JSON.stringify(ctl); },
       control: function (n, v) {
         if (n === "brightness" || n === "volume") ctl[n] = v;
@@ -196,7 +207,8 @@
   var settings = Object.assign({
     unit: /^en-(US|LR)|^my/i.test(lang) ? "F" : "C",
     clock: /^en-(US|CA|AU|NZ|PH|IN)/i.test(lang) ? "12" : "24",
-    loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true, theme: "dark"
+    loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true, theme: "dark",
+    customWall: null, iconSize: "m", colsDelta: 0, labels: true, dockRecents: true
   }, store.get("settings", {}));
   function saveSettings() { store.set("settings", settings); }
 
@@ -228,12 +240,34 @@
     graphite: "radial-gradient(80% 55% at 25% 15%, #ffffff 0%, rgba(255,255,255,0) 70%), radial-gradient(70% 55% at 85% 85%, #d4d4da 0%, rgba(212,212,218,0) 70%), #e9e9ed"
   };
   var lightOn = false;
-  function wallFor(k) { var set = lightOn ? WALLS_LIGHT : WALLS; return set[k] || set.aurora; }
+  function customWallCss() {
+    var c = settings.customWall;
+    if (!c || !c.url) return null;
+    var veil = lightOn ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.18)";
+    return "linear-gradient(" + veil + "," + veil + "), url(\"" + String(c.url).replace(/["\\]/g, "") + "\") center / cover no-repeat #000";
+  }
+  function wallFor(k) {
+    if (k === "custom") { var c = customWallCss(); if (c) return c; }
+    var set = lightOn ? WALLS_LIGHT : WALLS; return set[k] || set.aurora;
+  }
   function applyWall() {
+    var photo = settings.wall === "custom" && settings.customWall;
     $("#wall").style.background = wallFor(settings.wall);
     var lw = $("#lkWall");
     if (lw) lw.style.background = wallFor(settings.wall);
+    // Light theme on a dark photo: keep labels, status bar and lock screen text white
+    var dark = !!photo && (settings.customWall.lum == null || settings.customWall.lum < .55);
+    document.body.classList.toggle("photo-dark", dark);
+    call("setLightBars", lightOn && !dark);
   }
+  window.onWallpaperPicked = function (j) {
+    if (!j || !j.url) return toast("Couldn't use that photo");
+    settings.customWall = { url: j.url, lum: typeof j.lum === "number" ? j.lum : null };
+    settings.wall = "custom";
+    saveSettings(); applyWall();
+    if (sheetOpen() && sheetMode === "settings") renderSheet();
+    toast("Wallpaper set");
+  };
   function minutesOf(iso) { var m = /T(\d\d):(\d\d)/.exec(iso || ""); return m ? +m[1] * 60 + +m[2] : -1; }
   function wantLight() {
     if (settings.theme === "light") return true;
@@ -254,7 +288,6 @@
     lightOn = l;
     document.body.classList.toggle("light", l);
     applyWall();
-    call("setLightBars", l);
     renderClockW();
   }
   window.onSystemTheme = function () { applyTheme(); scheduleLayout(); };
@@ -892,11 +925,19 @@
   var pageIndex = 0, layoutTimer;
   function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(renderHome, 60); }
 
+  var ICON_SCALE = { s: .84, m: 1, l: 1.16 };
+  function colsFor(portrait, Wd) {
+    var base = portrait ? (Wd >= 700 ? 5 : 4) : (Wd >= 1150 ? 7 : 6);
+    return clamp(base + (+settings.colsDelta || 0), 3, 9);
+  }
   function computeGeo() {
     var Wd = innerWidth, Ht = innerHeight, portrait = Ht >= Wd;
     document.body.classList.toggle("land", !portrait);
-    var cols = portrait ? (Wd >= 700 ? 5 : 4) : (Wd >= 1150 ? 7 : 6);
-    var icon = portrait ? (Wd >= 700 ? 70 : 62) : (Ht >= 760 ? 66 : 60);
+    document.body.classList.toggle("nolabels", settings.labels === false);
+    var cols = colsFor(portrait, Wd);
+    var icon = (portrait ? (Wd >= 700 ? 70 : 62) : (Ht >= 760 ? 66 : 60)) * (ICON_SCALE[settings.iconSize] || 1);
+    // never let icons crowd each other when there are more columns
+    icon = Math.round(Math.min(icon, (Math.min(Wd - 56, portrait ? 760 : 1080) / cols) - 20));
     var root = document.documentElement.style;
     root.setProperty("--cols", cols);
     root.setProperty("--icon", icon + "px");
@@ -917,6 +958,45 @@
     var dock = $("#dock");
     dock.innerHTML = "";
     layout.dock.forEach(function (it) { dock.appendChild(itemTile(it, "dock")); });
+    renderDockRecents();
+  }
+
+  // ---------- Recent apps (needs Usage Access) ----------
+  var sysRecents = null; // null = no access
+  function loadRecents() {
+    if (!call("usageAccess")) { sysRecents = null; return; }
+    sysRecents = (parse(call("getRecents"), []) || []).map(function (r) {
+      var a = appByPkg[r.pkg];
+      return a ? { app: a, time: r.time } : null;
+    }).filter(Boolean);
+  }
+  function recentTile(r, cls) {
+    var a = r.app, t = makeTile(a.label, cls);
+    wantIcon(t, a.id);
+    t._item = appItem(a);
+    bindTile(t, {
+      tap: function () { closeSwitcher(); launch(a.id); },
+      long: function () {
+        var items = [];
+        if (!onHomeOrDock(a.id)) items.push({ label: "Add to Home Screen", icon: "plusc", fn: function () { layout.home.push(appItem(a)); saveLayout(); renderHome(); toast(a.label + " added to Home Screen"); } });
+        items.push({ label: "App Info", icon: "info", fn: function () { call("appInfo", a.pkg); } });
+        openCtx(t, a.label, items, false);
+      }
+    });
+    return t;
+  }
+  function renderDockRecents() {
+    var box = $("#dockRec");
+    box.innerHTML = "";
+    if (!settings.dockRecents || !sysRecents || !sysRecents.length) return;
+    var inDock = {};
+    layout.dock.forEach(function (it) { if (it.t === "app" && appById[it.id]) inDock[appById[it.id].pkg] = 1; });
+    var list = sysRecents.filter(function (r) { return !inDock[r.app.pkg]; });
+    var room = Math.floor((innerWidth - 48 - $("#dock").offsetWidth - 32 - 23) / (geo.icon + 22));
+    list = list.slice(0, clamp(room, 0, 3));
+    if (!list.length) return;
+    box.appendChild(el("span", "dsep"));
+    list.forEach(function (r) { box.appendChild(recentTile(r, "rec")); });
   }
 
   function renderHome() {
@@ -926,14 +1006,14 @@
     var pager = $("#pager"), page1 = $("#page1"), lib = $("#libPage");
     $$(".page.extra", pager).forEach(function (p) { p.remove(); });
     var avail = pager.clientHeight - 18 - 8;
-    var minCell = geo.icon + 40;
+    var minCell = geo.icon + (settings.labels === false ? 22 : 40);
     var bannerH = $("#banner").classList.contains("show") ? $("#banner").offsetHeight + 14 : 0;
     var hasW = layout.widgets.length > 0, cols1 = geo.cols, top;
     if (geo.portrait) top = (hasW ? $("#widgets").offsetHeight + 24 : 0) + bannerH;
     else {
       // Landscape: widgets form a column on the left of page 1, apps fill the rest
       top = bannerH;
-      if (hasW) cols1 = clamp(Math.floor((pager.clientWidth - 56 - (2 * geo.ws + geo.wg) - 30) / (geo.icon + 54)), 3, geo.cols);
+      if (hasW) cols1 = clamp(Math.floor((pager.clientWidth - 56 - (2 * geo.ws + geo.wg) - 30) / (geo.icon + (settings.labels === false ? 40 : 54))), 3, geo.cols);
     }
     var rowsN = clamp(Math.floor(avail / minCell), 1, geo.portrait ? 7 : 5);
     var rows1 = clamp(Math.floor((avail - top) / minCell), geo.portrait ? 0 : 1, 5);
@@ -1566,7 +1646,8 @@
       '<button class="mod" data-c="calculator" style="grid-area:calc" aria-label="Calculator">' + I("calc") + "</button>" +
       '<button class="mod" data-c="settings" style="grid-area:set" aria-label="Settings">' + I("gear") + "</button>" +
       '<button class="mod" data-c="edit" style="grid-area:edit" aria-label="Edit Home Screen">' + I("apps") + "</button>" +
-      '<button class="mod" data-c="slate" style="grid-area:slate" aria-label="Slate settings">' + I("sliders") + "</button>";
+      '<button class="mod" data-c="slate" style="grid-area:slate" aria-label="Slate settings">' + I("sliders") + "</button>" +
+      '<button class="mod rec-mod" data-c="recents" style="grid-area:rec" id="ccRec"></button>';
     $$("[data-c]", g).forEach(function (b) {
       if (b.classList.contains("slider")) return bindSlider(b);
       b.addEventListener("click", function (e) { e.stopPropagation(); ccAction(b.dataset.c); });
@@ -1576,6 +1657,7 @@
     if (c === "settings") { closeCC(); return call("openSettings"); }
     if (c === "edit") { closeCC(); goPage(0); return setEditing(true); }
     if (c === "slate") { closeCC(); return openSheet(); }
+    if (c === "recents") { closeCC(); return openSwitcher(); }
     if (c === "timer" || c === "camera" || c === "calculator") { closeCC(); return call("control", c, 0); }
     if (c === "dnd" && !controls.dndAccess) { toast("Allow Do Not Disturb access for Slate"); return call("control", "dndAccess", 0); }
     if (c === "rotation" && !controls.canWrite) { toast("Allow Slate to modify system settings"); return call("control", "writeSettings", 0); }
@@ -1617,7 +1699,63 @@
     if (!br._dragging) setSlider(br, c.brightness || 0);
     if (!vol._dragging) setSlider(vol, c.volume || 0);
     renderCCMedia();
+    renderCCRecents();
   }
+  function renderCCRecents() {
+    var b = $("#ccRec");
+    if (!b) return;
+    var list = (sysRecents || []).slice(0, 3);
+    b.innerHTML = '<span class="rm-ic">' + I("stack") + '</span><span class="rm-t"><b>Recent Apps</b><span></span></span><span class="rm-apps"></span>';
+    b.querySelector(".rm-t span").textContent = sysRecents ? (list.length ? "Tap to see all" : "Nothing yet") : "Tap to allow access";
+    list.forEach(function (r) {
+      var t = makeTile(r.app.label, "rm-tile");
+      wantIcon(t, r.app.id);
+      t.addEventListener("click", function (e) { e.stopPropagation(); closeCC(); launch(r.app.id); });
+      b.querySelector(".rm-apps").appendChild(t);
+    });
+  }
+
+  // ---------- Recent apps view (opened from Control Center) ----------
+  function swOpen() { return $("#appsw").classList.contains("open"); }
+  function agoText(t) {
+    var m = Math.round((Date.now() - t) / 60e3);
+    if (m < 1) return "Just now";
+    if (m < 60) return m + " min ago";
+    if (m < 24 * 60) return Math.round(m / 60) + " hr ago";
+    return m < 48 * 60 ? "Yesterday" : new Date(t).toLocaleDateString(lang, { weekday: "long" });
+  }
+  function renderSwitcher() {
+    var row = $("#swRow"), empty = $("#swEmpty");
+    row.innerHTML = ""; empty.innerHTML = "";
+    $("#appsw").style.setProperty("--ar", (innerHeight / innerWidth).toFixed(3));
+    if (!sysRecents) {
+      empty.innerHTML = '<div class="as-big">' + I("stack") + '</div><b>See Your Recent Apps</b><span>Android only shares which apps you used recently with apps that have Usage Access. Slate keeps this on the tablet.</span><button class="as-btn">Allow Usage Access</button>';
+      empty.querySelector("button").addEventListener("click", function (e) { e.stopPropagation(); call("control", "usageAccess", 0); });
+      return;
+    }
+    if (!sysRecents.length) { empty.innerHTML = '<div class="as-big">' + I("stack") + '</div><b>No Recent Apps</b><span>Apps you open will show up here.</span>'; return; }
+    sysRecents.slice(0, 16).forEach(function (r) {
+      var card = el("div", "as-card", '<div class="as-top"></div><div class="as-body"><img class="as-bg" alt=""></div><div class="as-time"></div>');
+      var head = makeTile(r.app.label, "as-head"), big = makeTile(r.app.label, "as-icon");
+      wantIcon(head, r.app.id); wantIcon(big, r.app.id);
+      card._r = r;
+      card.querySelector(".as-top").appendChild(head);
+      card.querySelector(".as-body").appendChild(big);
+      card.querySelector(".as-time").textContent = agoText(r.time);
+      var bg = card.querySelector(".as-bg"), im = big.querySelector("img");
+      im.addEventListener("load", function () { bg.src = im.src; card.classList.add("lit"); });
+      row.appendChild(card);
+    });
+  }
+  function openSwitcher() {
+    if (lock.shown) return;
+    closeCtx();
+    loadRecents();
+    renderSwitcher();
+    $("#swRow").scrollLeft = 0;
+    $("#appsw").classList.add("open");
+  }
+  function closeSwitcher() { var a = $("#appsw"); if (a) a.classList.remove("open"); }
   function renderCCMedia() {
     var box = $("#ccMedia"), m = parse(call("getMedia"), {}) || {};
     if (!controls.notifAccess && window.Android) {
@@ -1637,6 +1775,7 @@
   function openCC() {
     if (lock.shown) return;
     var cc = $("#cc");
+    loadRecents();
     refreshControls();
     renderCC();
     cc.classList.remove("drag");
@@ -1765,6 +1904,7 @@
   function renderSheet() {
     sheetMode = "settings";
     refreshControls();
+    loadRecents();
     var s = $("#sheet"), c = controls;
     s.innerHTML = '<div class="sh-bar">Settings<button id="shDone">Done</button></div>';
     tapOnly($("#shDone"), closeSheet);
@@ -1772,17 +1912,22 @@
       "Slate opens on every start once it's your default home app."));
 
     var walls = el("div", "walls");
-    Object.keys(WALLS).forEach(function (k) {
+    var pick = el("button", "wsw add", I("photo") + "<span>Photo</span>");
+    pick.setAttribute("aria-label", "Choose a photo");
+    pick.addEventListener("click", function () { call("pickWallpaper"); });
+    walls.appendChild(pick);
+    (settings.customWall ? ["custom"] : []).concat(Object.keys(WALLS)).forEach(function (k) {
       var w = el("button", "wsw" + (settings.wall === k ? " on" : ""));
       w.style.background = wallFor(k);
-      w.setAttribute("aria-label", k);
+      w.setAttribute("aria-label", k === "custom" ? "Your photo" : k);
       w.addEventListener("click", function () { settings.wall = k; saveSettings(); applyWall(); $$(".wsw").forEach(function (x) { x.classList.remove("on"); }); w.classList.add("on"); });
       walls.appendChild(w);
     });
     s.appendChild(group("Appearance", [
       segrow("Theme", [["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]], settings.theme, function (v) { settings.theme = v; saveSettings(); applyTheme(); renderSheet(); }),
       walls
-    ], settings.theme === "auto" ? "Auto uses Light from sunrise to sunset" + (settings.loc ? " in " + settings.loc.name : " (add a weather location for exact times)") + ", and Dark at night." : null));
+    ], (settings.theme === "auto" ? "Auto uses Light from sunrise to sunset" + (settings.loc ? " in " + settings.loc.name : " (add a weather location for exact times)") + ", and Dark at night. " : "") +
+      "Tap Photo to use any picture from your gallery as your Home and Lock Screen wallpaper."));
 
     var city = el("div", "srow", '<input id="sCity" placeholder="Search for a city" autocomplete="off" spellcheck="false">');
     var results = el("div", "sresults");
@@ -1832,6 +1977,7 @@
       srow("Do Not Disturb Access", c.dndAccess ? "On" : "Off", function () { call("control", "dndAccess", 0); }),
       srow("Calendar Access", call("hasPermission", "calendar") ? "On" : "Off", function () { call("requestPermission", "calendar"); }),
       srow("Photos Access", call("hasPermission", "photos") ? "On" : "Off", function () { call("requestPermission", "photos"); }),
+      srow("Usage Access", sysRecents ? "On" : "Off", function () { call("control", "usageAccess", 0); }),
       srow("Open Slate App Info", null, function () { call("appInfo", call("selfPackage") || ""); }, "blue")
     ], "Pull down from the top left for Notification Center and from the top right for Control Center. They work on the Home Screen; inside other apps Samsung's own panel appears. If a switch is greyed out, open App Info, tap ⋮ and choose Allow restricted settings."));
 
@@ -1841,6 +1987,19 @@
 
     var name = el("div", "srow", '<input id="sWebName" placeholder="Name (e.g. News)" autocomplete="off">');
     var url = el("div", "srow", '<input id="sWebUrl" placeholder="Address (e.g. bbc.com)" autocomplete="off" spellcheck="false" inputmode="url">');
+    var sw = Math.min(innerWidth, innerHeight), lw = Math.max(innerWidth, innerHeight);
+    function relayout() { saveSettings(); renderHome(); renderSheet(); }
+    s.appendChild(group("Icons & Grid", [
+      segrow("Icon Size", [["s", "Small"], ["m", "Default"], ["l", "Large"]], settings.iconSize, function (v) { settings.iconSize = v; relayout(); }),
+      segrow("Icons per Row", [["-1", "Fewer"], ["0", "Default"], ["1", "More"]], String(settings.colsDelta || 0), function (v) { settings.colsDelta = +v; relayout(); }),
+      swrow("Show App Names", settings.labels !== false, function (v) { settings.labels = v; saveSettings(); renderHome(); }),
+      swrow("Recent Apps in Dock", settings.dockRecents && !!sysRecents, function (v) {
+        settings.dockRecents = v; saveSettings();
+        if (v && !sysRecents) { toast("Allow Usage Access for Slate"); call("control", "usageAccess", 0); }
+        renderDock();
+      })
+    ], colsFor(true, sw) + " icons per row in portrait, " + colsFor(false, lw) + " in landscape. Recent Apps in Dock adds the apps you used last to the end of the Dock; Control Center's Recent Apps button shows more. Both need Usage Access."));
+
     s.appendChild(group("Home Screen", [
       srow("Edit Home Screen", null, function () { closeSheet(); goPage(0); setEditing(true); }, "blue"),
       srow("Add Widget", null, openGallery, "blue"),
@@ -1898,7 +2057,7 @@
   });
   function beginPull(mode) {
     if (mode === "nc") { renderNC(); $("#nc").classList.add("open", "drag"); $("#nc").style.transform = "translateY(-100%)"; $("#ncScroll").scrollTop = 0; }
-    if (mode === "cc") { refreshControls(); renderCC(); $("#cc").classList.add("open", "drag"); $("#cc").style.opacity = "0"; }
+    if (mode === "cc") { loadRecents(); refreshControls(); renderCC(); $("#cc").classList.add("open", "drag"); $("#cc").style.opacity = "0"; }
     if (mode === "spot") { $("#spot").classList.add("open", "drag"); $("#spInput").value = ""; renderSpot(); $("#spot").style.opacity = "0"; }
   }
   function pull(mode, dy) {
@@ -1966,6 +2125,7 @@
     closeCtx();
     if (sheetOpen()) closeSheet();
     if (openFolderItem) closeFolder();
+    closeSwitcher();
     ["#spot", "#cc", "#nc"].forEach(function (q) { var o = $(q); o.classList.remove("open", "drag"); o.style.transform = ""; o.style.opacity = ""; });
     $("#spInput").blur();
     endDrag(); endWDrag(); pendingDrag = null;
@@ -2048,6 +2208,7 @@
     if (drag || wdrag || lock.shown) return;
     if (ctxOpen()) return closeCtx();
     if (sheetOpen()) return closeSheet();
+    if (swOpen()) return closeSwitcher();
     if (openFolderItem) return closeFolder();
     if ($("#spot").classList.contains("open")) return closeSpot();
     if ($("#cc").classList.contains("open")) return closeCC();
@@ -2059,6 +2220,7 @@
     if (lock.shown) { if (lock.open) hideLock(); return; }
     closeCtx();
     if (sheetOpen()) closeSheet();
+    closeSwitcher();
     if (openFolderItem) closeFolder();
     if ($("#spot").classList.contains("open")) closeSpot();
     if ($("#cc").classList.contains("open")) closeCC();
@@ -2071,6 +2233,9 @@
     if (hasWidget("photos") && (!photo || Date.now() - photoAt > 30 * 60e3)) loadPhoto(!!photo);
     if ($("#nc").classList.contains("open")) renderNC();
     if (lock.shown) renderLock();
+    loadRecents(); renderDockRecents();
+    if (swOpen()) renderSwitcher();
+    if (sheetOpen() && sheetMode === "settings") renderSheet();
   };
   window.onPermission = function (name, ok) {
     if (name === "calendar") loadEvents();
@@ -2100,6 +2265,7 @@
     $("#editAdd").innerHTML = I("plus");
 
     loadApps();
+    loadRecents();
     if (!layout) buildDefaultLayout();
     if (!layout.widgets) layout.widgets = defaultWidgets();
     reconcile();
@@ -2154,6 +2320,12 @@
       call("clearNotifications");
     });
     $("#ctx").addEventListener("click", function (e) { if (!e.target.closest(".ctx-menu")) closeCtx(); });
+    $("#appsw").addEventListener("click", function (e) {
+      if (e.target.closest(".as-btn")) return;
+      var c = e.target.closest(".as-card");
+      closeSwitcher();
+      if (c && c._r && e.target.closest(".as-body")) launch(c._r.app.id);
+    });
     $("#sheetWrap").addEventListener("click", function (e) { if (e.target.id === "sheetWrap") closeSheet(); });
     $("#spCancel").addEventListener("click", closeSpot);
     $("#spInput").addEventListener("input", renderSpot);

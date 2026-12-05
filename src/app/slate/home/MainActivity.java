@@ -2,6 +2,14 @@ package app.slate.home;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AppOpsManager;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
+import android.util.DisplayMetrics;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.HashSet;
+import java.util.Set;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -81,6 +89,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final int REQ_LOC = 7;
     private static final int REQ_PERM = 8;
+    private static final int REQ_WALL = 9;
     private static final String CHATGPT = "com.openai.chatgpt";
 
     static volatile MainActivity current;
@@ -143,6 +152,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);
+        s.setAllowFileAccess(true); // custom wallpaper saved in the app's files folder
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -535,6 +545,134 @@ public class MainActivity extends Activity {
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         }
         return secure ? "secure" : "dismissing";
+    }
+
+    // ---------- Recent apps (usage access) ----------
+
+    @SuppressWarnings("deprecation")
+    private boolean usageAllowed() {
+        try {
+            AppOpsManager ops = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            int mode = ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), getPackageName());
+            if (mode == AppOpsManager.MODE_DEFAULT)
+                return checkCallingOrSelfPermission("android.permission.PACKAGE_USAGE_STATS") == PackageManager.PERMISSION_GRANTED;
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String recentsJson() {
+        JSONArray arr = new JSONArray();
+        if (!usageAllowed()) return arr.toString();
+        try {
+            UsageStatsManager um = (UsageStatsManager) getSystemService("usagestats");
+            long now = System.currentTimeMillis();
+            final Map<String, Long> last = new HashMap<String, Long>();
+            UsageEvents ev = um.queryEvents(now - 3 * 86400000L, now);
+            UsageEvents.Event e = new UsageEvents.Event();
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) last.put(e.getPackageName(), e.getTimeStamp());
+            }
+            Set<String> skip = new HashSet<String>();
+            skip.add(getPackageName());
+            skip.add("com.android.systemui");
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            for (ResolveInfo r : getPackageManager().queryIntentActivities(home, 0)) skip.add(r.activityInfo.packageName);
+            List<String> pkgs = new ArrayList<String>();
+            for (String k : last.keySet()) if (!skip.contains(k)) pkgs.add(k);
+            Collections.sort(pkgs, new Comparator<String>() {
+                public int compare(String a, String b) { return Long.compare(last.get(b), last.get(a)); }
+            });
+            for (int i = 0; i < pkgs.size() && arr.length() < 24; i++) {
+                JSONObject o = new JSONObject();
+                o.put("pkg", pkgs.get(i));
+                o.put("time", last.get(pkgs.get(i)));
+                arr.put(o);
+            }
+        } catch (Exception ignored) { }
+        return arr.toString();
+    }
+
+    // ---------- Custom wallpaper ----------
+
+    private int exifRotation(Uri uri) {
+        InputStream in = null;
+        try { // ExifInterface(InputStream) is Android 7+
+            in = getContentResolver().openInputStream(uri);
+            Object ex = Class.forName("android.media.ExifInterface").getConstructor(InputStream.class).newInstance(in);
+            int o = (Integer) ex.getClass().getMethod("getAttributeInt", String.class, int.class).invoke(ex, "Orientation", 1);
+            return o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0;
+        } catch (Throwable t) {
+            return 0;
+        } finally {
+            try { if (in != null) in.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    private String saveWallpaper(Uri uri) throws Exception {
+        ContentResolver cr = getContentResolver();
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int target = Math.min(3000, Math.max(dm.widthPixels, dm.heightPixels)); // covers portrait and landscape
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        InputStream in = cr.openInputStream(uri);
+        BitmapFactory.decodeStream(in, null, o);
+        if (in != null) in.close();
+        if (o.outWidth <= 0) return "{}";
+        int sample = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= target) sample *= 2;
+        o = new BitmapFactory.Options();
+        o.inSampleSize = sample;
+        in = cr.openInputStream(uri);
+        Bitmap bm = BitmapFactory.decodeStream(in, null, o);
+        if (in != null) in.close();
+        if (bm == null) return "{}";
+        int rot = exifRotation(uri);
+        float scale = Math.min(1f, (float) target / Math.min(bm.getWidth(), bm.getHeight()));
+        if (rot != 0 || scale < 1f) {
+            Matrix m = new Matrix();
+            m.postScale(scale, scale);
+            m.postRotate(rot);
+            Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+            if (r != bm) bm.recycle();
+            bm = r;
+        }
+        Bitmap tiny = Bitmap.createScaledBitmap(bm, 16, 16, true);
+        double sum = 0;
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            int c = tiny.getPixel(x, y);
+            sum += 0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255);
+        }
+        tiny.recycle();
+        File dir = getFilesDir();
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) if (f.getName().startsWith("wallpaper-")) f.delete();
+        File out = new File(dir, "wallpaper-" + System.currentTimeMillis() + ".jpg");
+        FileOutputStream fo = new FileOutputStream(out);
+        bm.compress(Bitmap.CompressFormat.JPEG, 88, fo);
+        fo.close();
+        bm.recycle();
+        JSONObject j = new JSONObject();
+        j.put("url", Uri.fromFile(out).toString());
+        j.put("lum", sum / 256 / 255);
+        return j.toString();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_WALL || res != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        toast("Setting wallpaper…");
+        new Thread(new Runnable() {
+            public void run() {
+                String j;
+                try { j = saveWallpaper(uri); } catch (Throwable t) { j = "{}"; }
+                js("window.onWallpaperPicked&&onWallpaperPicked(" + j + ")");
+            }
+        }).start();
     }
 
     // ---------- Runtime permissions (calendar, photos) ----------
@@ -1008,6 +1146,29 @@ public class MainActivity extends Activity {
 
         // Control Center
 
+        // ----- Recent apps & wallpaper -----
+
+        @JavascriptInterface
+        public boolean usageAccess() { return usageAllowed(); }
+
+        @JavascriptInterface
+        public String getRecents() { return recentsJson(); }
+
+        @JavascriptInterface
+        public void pickWallpaper() {
+            handler.post(new Runnable() {
+                public void run() {
+                    Intent pick = new Intent("android.provider.action.PICK_IMAGES").setType("image/*");
+                    Intent get = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                    try {
+                        startActivityForResult(android.os.Build.VERSION.SDK_INT >= 33 ? pick : get, REQ_WALL);
+                    } catch (Exception e) {
+                        try { startActivityForResult(get, REQ_WALL); } catch (Exception e2) { toast("No photo picker found"); }
+                    }
+                }
+            });
+        }
+
         // ----- Theme -----
 
         @JavascriptInterface
@@ -1280,6 +1441,9 @@ public class MainActivity extends Activity {
                     break;
                 case "dndAccess":
                     openSettingsPage(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, null);
+                    break;
+                case "usageAccess":
+                    openSettingsPage(Settings.ACTION_USAGE_ACCESS_SETTINGS, null);
                     break;
                 case "writeSettings":
                     openSettingsPage(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName()));
