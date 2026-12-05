@@ -38,6 +38,9 @@
     sparkle: '<path fill="currentColor" d="M11 3.5l1.7 4.9 4.9 1.7-4.9 1.7L11 16.7l-1.7-4.9-4.9-1.7 4.9-1.7z"/><path fill="currentColor" d="M18.2 14.6l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/>',
     globe: '<circle fill="none" stroke-width="1.8" cx="12" cy="12" r="8.6"/><path fill="none" stroke-width="1.6" d="M3.4 12h17.2M12 3.4c2.4 2.4 3.6 5.3 3.6 8.6s-1.2 6.2-3.6 8.6c-2.4-2.4-3.6-5.3-3.6-8.6S9.6 5.8 12 3.4z"/>',
     contrast: '<circle fill="none" stroke-width="1.8" cx="12" cy="12" r="8.6"/><path fill="currentColor" d="M12 3.4a8.6 8.6 0 0 1 0 17.2z"/>',
+    person: '<circle fill="currentColor" cx="12" cy="8" r="3.8"/><path fill="currentColor" d="M4.5 19.5a7.5 6.5 0 0 1 15 0z"/>',
+    briefcase: '<rect fill="currentColor" x="3" y="7.5" width="18" height="12" rx="2.6"/><path fill="none" stroke-width="1.9" d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/>',
+    bed: '<path fill="currentColor" d="M3 7.5v11h2V16h14v2.5h2V12a3 3 0 0 0-3-3h-7v5H5V7.5z"/><circle fill="currentColor" cx="7.5" cy="11.5" r="2"/>',
     stack: '<rect fill="none" stroke-width="1.8" x="7.5" y="3.5" width="13" height="13" rx="3"/><path fill="none" stroke-width="1.8" stroke-linecap="round" d="M16.5 20.5H6.5a3 3 0 0 1-3-3v-10"/>',
     plus: '<path fill="none" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/>',
     x: '<path fill="none" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>',
@@ -110,7 +113,8 @@
     var apps = [], icons = {}, glyphs = {};
     list.forEach(function (x) {
       var p = "mock." + x[0].toLowerCase().replace(/[^a-z]/g, ""), id = p + "/Main";
-      apps.push({ id: id, pkg: p, label: x[0] });
+      var fresh = ["ChatGPT", "Netflix", "Disney+", "Zoom", "Spotify", "Shop"].indexOf(x[0]);
+      apps.push({ id: id, pkg: p, label: x[0], cat: -1, installed: Date.now() - (fresh >= 0 ? (fresh + 1) * 2 * 864e5 : 400 * 864e5), sys: fresh < 0 });
       icons[p] = JSON.stringify({ kind: "full",
         icon: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72"><rect x="18" y="18" width="72" height="72" fill="' + x[2] + '"/>' + G[x[1]] + "</svg>") });
       var gsvg = function (col) { return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="144" height="144">' + G[x[1]].replace(/#fff\b/g, col) + "</svg>"); };
@@ -132,6 +136,13 @@
     return {
       getApps: function () { return JSON.stringify(apps); },
       getIcon: function (id) { return icons[id.split("/")[0]] || "{}"; },
+      getShortcuts: function (id) {
+        var S = { chrome: ["New Tab", "New Incognito Tab"], gmail: ["Compose"], camera: ["Take Selfie", "Record Video"], maps: ["Home", "Work"],
+          messages: ["New Message"], youtube: ["Search", "Subscriptions"], spotify: ["Search", "Your Library"], notes: ["New Note"] }[id.split("/")[0].replace("mock.", "")] || [];
+        return JSON.stringify(S.map(function (l, i) { return { id: "s" + i, pkg: id.split("/")[0], label: l }; }));
+      },
+      startShortcut: function (pkg, sid) { toast("Shortcut " + sid); },
+      setKeepAwake: function () {},
       getGlyph: function (id, mode) { return glyphs[mode + "|" + id.split("/")[0]] || "{}"; },
       searchContacts: function (q) {
         q = q.toLowerCase();
@@ -203,6 +214,7 @@
       getControls: function () { return JSON.stringify(ctl); },
       control: function (n, v) {
         if (n === "brightness" || n === "volume") ctl[n] = v;
+        else if (n === "dndOn" || n === "dndOff") ctl.dnd = n === "dndOn";
         else if (n === "dnd") ctl.dnd = !ctl.dnd;
         else if (n === "rotation") ctl.rotationLocked = !ctl.rotationLocked;
         else if (n === "torch") ctl.torch = !ctl.torch;
@@ -223,7 +235,7 @@
     unit: /^en-(US|LR)|^my/i.test(lang) ? "F" : "C",
     clock: /^en-(US|CA|AU|NZ|PH|IN)/i.test(lang) ? "12" : "24",
     loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true, theme: "dark",
-    customWall: null, iconSize: "m", colsDelta: 0, labels: true, dockRecents: true, dock: true, iconStyle: "default", tint: "auto"
+    customWall: null, iconSize: "m", colsDelta: 0, labels: true, dockRecents: true, dock: true, badges: true, standby: true, standbyNight: true, stbPage: 0, iconStyle: "default", tint: "auto"
   }, store.get("settings", {}));
   function saveSettings() { store.set("settings", settings); }
 
@@ -265,11 +277,12 @@
     if (k === "custom") { var c = customWallCss(); if (c) return c; }
     var set = lightOn ? WALLS_LIGHT : WALLS; return set[k] || set.aurora;
   }
+  function effWall() { var f = typeof curFocus === "function" && curFocus(); return f && f.wall && (f.wall !== "custom" || settings.customWall) ? f.wall : settings.wall; }
   function applyWall() {
-    var photo = settings.wall === "custom" && settings.customWall;
-    $("#wall").style.background = wallFor(settings.wall);
+    var wk = effWall(), photo = wk === "custom" && settings.customWall;
+    $("#wall").style.background = wallFor(wk);
     var lw = $("#lkWall");
-    if (lw) lw.style.background = wallFor(settings.wall);
+    if (lw) lw.style.background = wallFor(wk);
     // Light theme on a dark photo: keep labels, status bar and lock screen text white
     var dark = !!photo && (settings.customWall.lum == null || settings.customWall.lum < .55);
     var acc = settings.iconStyle === "tinted" && settings.tint === "auto" ? wallAccent() : null;
@@ -382,8 +395,9 @@
   var lastMin = -1;
   function tick() {
     updateTime();
+    if (stb.open) renderStandbyTime();
     var m = new Date().getMinutes();
-    if (m !== lastMin) { lastMin = m; applyTheme(); smartCheck(); }
+    if (m !== lastMin) { lastMin = m; applyTheme(); smartCheck(); focusCheck(); }
     setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
   }
 
@@ -391,6 +405,7 @@
   var battery = { level: -1, charging: false };
   window.onBattery = function (b) {
     battery = typeof b === "string" ? parse(b, battery) : (b || battery);
+    if (typeof standbyCheck === "function") standbyCheck();
     var ok = battery.level >= 0, lvl = ok ? clamp(battery.level, 0, 100) : 0, low = ok && !battery.charging && lvl <= 20;
     $("#sbPct").textContent = ok ? lvl + "%" : "";
     var bat = $("#sbBat");
@@ -605,7 +620,7 @@
       "Shows Music when something starts playing and Calendar shortly before an event."));
     $("#sheetWrap").classList.add("open");
   }
-  function wEls(type) { return $$("#widgets .w-" + type); }
+  function wEls(type) { return $$("#widgets .w-" + type + ", #standby .w-" + type); }
   function bindActs(root, map) {
     $$("[data-act]", root).forEach(function (b) {
       b.addEventListener("click", function (e) { e.stopPropagation(); if (!editing && map[b.dataset.act]) map[b.dataset.act](); });
@@ -759,7 +774,7 @@
   var events = [], calOK = false;
   var monthFmt = new Intl.DateTimeFormat(undefined, { month: "long" });
   function loadEvents() {
-    if (!hasWidget("calendar")) return;
+    if (!hasWidget("calendar") && !stb.open) return;
     calOK = !!call("hasPermission", "calendar");
     events = calOK ? (parse(call("getEvents", 31), []) || []) : [];
     renderCalendarW();
@@ -839,7 +854,7 @@
   var photo = null, photoIdx = store.get("photoIdx", 0), photoOK = false, photoBusy = false, photoAt = 0;
   var capFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
   function loadPhoto(next) {
-    if (!hasWidget("photos")) return;
+    if (!hasWidget("photos") && !stb.open) return;
     photoOK = !!call("hasPermission", "photos");
     if (!photoOK) return renderPhotosW();
     if (next) { photoIdx = (photoIdx + 1) % 100000; store.set("photoIdx", photoIdx); }
@@ -848,10 +863,12 @@
     setTimeout(function () { photoBusy = false; }, 8000);
     var ws = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ws")) || 170;
     var big = layout.widgets.some(function (w) { return (w.type === "photos" || (w.type === "stack" && stackItems(w).indexOf("photos") >= 0)) && w.size !== "s"; });
-    call("loadPhoto", photoIdx * 7, Math.round(Math.min(1400, ws * (big ? 2.1 : 1.05) * (window.devicePixelRatio || 1))));
+    var px = stb.open ? Math.max(innerWidth, innerHeight) * Math.min(2, window.devicePixelRatio || 1) : ws * (big ? 2.1 : 1.05) * (window.devicePixelRatio || 1);
+    call("loadPhoto", photoIdx * 7, Math.round(Math.min(stb.open ? 2400 : 1400, px)));
   }
   window.onPhoto = function (p) {
     photoBusy = false;
+    setTimeout(renderStandbyPhoto, 0);
     p = typeof p === "string" ? parse(p, {}) : (p || {});
     if (safeImg(p.data)) photo = p; else if (p.count === 0) photo = { empty: true };
     photoAt = Date.now();
@@ -1056,6 +1073,27 @@
       styleIcon(gl, style, tintColor(), done);
     }, 0);
   }
+  // Notification badges: red counts on app icons and folders
+  var badgeMap = {};
+  function loadBadges() {
+    badgeMap = {};
+    if (settings.badges === false) return;
+    (parse(call("getNotifications"), []) || []).forEach(function (n) { if (n.pkg) badgeMap[n.pkg] = (badgeMap[n.pkg] || 0) + (n.number > 0 ? n.number : 1); });
+  }
+  function itemBadge(it) {
+    if (!it) return 0;
+    if (it.t === "app") { var a = appById[it.id]; return a ? badgeMap[a.pkg] || 0 : 0; }
+    if (it.t === "folder") return it.items.reduce(function (n, x) { return n + itemBadge(x); }, 0);
+    return 0;
+  }
+  function applyBadges() {
+    $$(".grid.home .tile, #dock .tile, #dockRec .tile, #fdGrid .tile, #libGrid .tile, #cvGrid .tile").forEach(function (t) {
+      var n = itemBadge(t._item), b = t.querySelector(":scope > .badge");
+      if (!n) { if (b) t.removeChild(b); return; }
+      if (!b) { b = el("span", "badge"); t.appendChild(b); }
+      b.textContent = n > 999 ? "999+" : String(n);
+    });
+  }
   function makeTile(label, cls) {
     var t = el("div", "tile" + (cls ? " " + cls : ""), '<span class="ic"><img alt=""><span class="ph"></span></span><span class="lb"></span>');
     t.querySelector(".lb").textContent = label;
@@ -1134,7 +1172,7 @@
   function renderDock() {
     var dock = $("#dock");
     dock.innerHTML = "";
-    layout.dock.forEach(function (it) { dock.appendChild(itemTile(it, "dock")); });
+    layout.dock.filter(focusVisible).forEach(function (it) { dock.appendChild(itemTile(it, "dock")); });
     renderDockRecents();
   }
 
@@ -1157,7 +1195,7 @@
         var items = [];
         if (!onHomeOrDock(a.id)) items.push({ label: "Add to Home Screen", icon: "plusc", fn: function () { layout.home.push(appItem(a)); saveLayout(); renderHome(); toast(a.label + " added to Home Screen"); } });
         items.push({ label: "App Info", icon: "info", fn: function () { call("appInfo", a.pkg); } });
-        openCtx(t, a.label, items, false);
+        openCtx(t, a.label, withShortcuts(a.id, items), false);
       }
     });
     return t;
@@ -1174,6 +1212,7 @@
     if (!list.length) return;
     box.appendChild(el("span", "dsep"));
     list.forEach(function (r) { box.appendChild(recentTile(r, "rec")); });
+    applyBadges();
   }
 
   function renderHome() {
@@ -1198,7 +1237,7 @@
     var rowHN = Math.min(150, avail / rowsN);
     geo.perFirst = rows1 * cols1; geo.perPage = rowsN * geo.cols;
 
-    var items = layout.home.slice(), pages = [items.splice(0, geo.perFirst)];
+    var items = layout.home.filter(focusVisible), pages = [items.splice(0, geo.perFirst)];
     while (items.length) pages.push(items.splice(0, geo.perPage));
 
     var g1 = $("#grid1");
@@ -1221,6 +1260,7 @@
     pager.scrollLeft = pageIndex * pager.clientWidth;
     updateDots();
     if (libBuilt) renderLibrary();
+    applyBadges();
   }
 
   function currentPage() { var p = $("#pager"); return Math.round(p.scrollLeft / Math.max(1, p.clientWidth)); }
@@ -1236,28 +1276,127 @@
 
   // ---------- App Library ----------
   var libBuilt = false, pickMode = false;
+  // iOS-style App Library: apps sorted into automatic categories
+  var LIB_CATS = [
+    ["Games", 0, /\bgames?\b|chess|puzzle|minecraft|roblox|candy|clash|sudoku|solitaire|wordle|crossword/i],
+    ["Productivity & Finance", 7, /docs|sheets|slides|office|\bword\b|excel|powerpoint|drive|calendar|mail|outlook|notes|\bkeep\b|onenote|notion|to ?do|tasks|evernote|zoom|teams|slack|\bmeet\b|bank|\bpay\b|wallet|finance|money|venmo|paypal|\bcash|invest|chatgpt|gemini|copilot|claude|authenticator|scanner|pdf|dropbox|onedrive/i],
+    ["Social", 4, /messag|\bchat|whatsapp|telegram|signal|discord|facebook|instagram|snapchat|tiktok|twitter|threads|reddit|linkedin|pinterest|\bphone\b|dialer|contacts|skype|\bline\b|wechat|viber|bluesky|mastodon/i],
+    ["Entertainment", 2, /netflix|youtube|disney|prime ?video|hulu|twitch|plex|crunchyroll|paramount|peacock|tubi|vimeo|\btv\b|spotify|music|soundcloud|pandora|tidal|deezer|shazam|podcast|radio|audible|\bmax\b|movies/i],
+    ["Creativity", 3, /camera|gallery|photo|picsart|canva|lightroom|snapseed|vsco|\bdraw|sketch|paint|procreate|\bart\b|design|editor|capcut|inshot|studio|penup/i],
+    ["Information & Reading", 5, /news|kindle|books|reader|weather|wiki|medium|flipboard|feedly|magazine|comic|webtoon|libby/i],
+    ["Travel", 6, /maps|waze|uber(?! ?eats)|lyft|airbnb|booking|expedia|hotel|flight|airline|transit|\btrip|travel|citymapper/i],
+    ["Shopping & Food", -1, /shop|amazon|ebay|walmart|target|etsy|temu|shein|aliexpress|doordash|uber ?eats|grubhub|instacart|\bfood|starbucks|mcdonald|pizza|recipe|grocer/i],
+    ["Health & Fitness", -1, /health|\bfit|strava|workout|sleep|calm|headspace|meditat|\brun|yoga|peloton|wearable/i],
+    ["Education", -1, /duolingo|learn|class|school|\bedu|khan|quizlet|course|study|coursera|udemy/i],
+    ["Utilities", -1, /settings|calculator|clock|files|store|chrome|browser|internet|firefox|\bedge\b|opera|brave|vpn|security|remote|smartthings|\bfind|backup|keyboard|translate|recorder|voice|members|\btips\b|device care|smart switch|accessibility|google$/i]
+  ];
+  var CAT_ORDER = ["Social", "Productivity & Finance", "Entertainment", "Creativity", "Information & Reading", "Utilities", "Shopping & Food", "Travel", "Health & Fitness", "Games", "Education", "Other"];
+  function appCategory(a) {
+    if (a.game || a.cat === 0) return "Games";
+    var i, c;
+    for (i = 0; i < LIB_CATS.length; i++) if (LIB_CATS[i][2].test(a.label)) return LIB_CATS[i][0];
+    for (i = 0; i < LIB_CATS.length; i++) if (LIB_CATS[i][2].test(a.pkg.replace(/^(com|org|net)\.|android|google|samsung|\.sec\./g, " "))) return LIB_CATS[i][0];
+    for (i = 0; i < LIB_CATS.length; i++) { c = LIB_CATS[i][1]; if (c >= 0 && (a.cat === c || (c === 2 && a.cat === 1))) return LIB_CATS[i][0]; }
+    return a.sys ? "Utilities" : "Other";
+  }
+  function useRank(a) {
+    var i = sysRecents ? sysRecents.map(function (r) { return r.app.id; }).indexOf(a.id) : -1;
+    if (i >= 0) return i;
+    i = recents.indexOf(a.id);
+    return i >= 0 ? 100 + i : 1000;
+  }
+  function libTap(a) {
+    if (pickMode) {
+      if (!onHomeOrDock(a.id)) { layout.home.push(appItem(a)); saveLayout(); renderHome(); toast(a.label + " added to Home Screen"); }
+      else toast(a.label + " is already on your Home Screen");
+      setPick(false); closeCatView();
+    } else { closeCatView(); launch(a.id); }
+  }
+  function libTile(a, cls) {
+    var t = makeTile(a.label, cls);
+    wantIcon(t, a.id);
+    t._item = appItem(a);
+    bindTile(t, { tap: function () { libTap(a); }, long: function () { showTileMenu(t, appItem(a), "library"); } });
+    return t;
+  }
+  function libGroups() {
+    var groups = {}, out = [];
+    apps.forEach(function (a) { var c = appCategory(a); (groups[c] = groups[c] || []).push(a); });
+    var sug = sysRecents && sysRecents.length ? sysRecents.map(function (r) { return r.app; })
+      : recents.map(function (id) { return appById[id]; }).filter(Boolean);
+    if (!sug.length) sug = layout.dock.filter(function (i) { return i.t === "app" && appById[i.id]; }).map(function (i) { return appById[i.id]; });
+    if (sug.length) out.push({ name: "Suggestions", apps: sug.slice(0, 4), all: sug.slice(0, 12) });
+    var month = Date.now() - 30 * 864e5;
+    var added = apps.filter(function (a) { return !a.sys && a.installed > month; }).sort(function (a, b) { return b.installed - a.installed; });
+    if (added.length) out.push({ name: "Recently Added", apps: added, all: added });
+    CAT_ORDER.forEach(function (n) {
+      var list = groups[n];
+      if (!list) return;
+      list = list.slice().sort(function (a, b) { return useRank(a) - useRank(b) || a.label.localeCompare(b.label); });
+      out.push({ name: n, apps: list, all: list });
+    });
+    return out;
+  }
   function renderLibrary() {
     libBuilt = true;
     var q = $("#libSearch").value.trim().toLowerCase(), g = $("#libGrid");
     g.innerHTML = "";
-    apps.filter(function (a) { return !q || a.label.toLowerCase().indexOf(q) !== -1; }).forEach(function (a) {
-      var t = makeTile(a.label);
-      wantIcon(t, a.id);
-      t._item = appItem(a);
-      bindTile(t, {
-        tap: function () {
-          if (pickMode) {
-            if (!onHomeOrDock(a.id)) { layout.home.push(appItem(a)); saveLayout(); renderHome(); toast(a.label + " added to Home Screen"); }
-            else toast(a.label + " is already on your Home Screen");
-            setPick(false);
-          } else launch(a.id);
-        },
-        long: function () { showTileMenu(t, appItem(a), "library"); }
+    if (q) { // search: an alphabetical list, like iOS
+      g.className = "lib-list";
+      apps.filter(function (a) { return a.label.toLowerCase().indexOf(q) !== -1; }).forEach(function (a) {
+        var r = el("div", "ll-row", '<span class="ic"><img alt=""><span class="ph"></span></span><span class="ll-n"></span>');
+        r.querySelector(".ll-n").textContent = a.label;
+        r.querySelector(".ph").textContent = a.label.charAt(0).toUpperCase();
+        wantIcon(r, a.id);
+        r._item = appItem(a);
+        bindTile(r, { tap: function () { libTap(a); }, long: function () { showTileMenu(r, appItem(a), "library"); } });
+        g.appendChild(r);
       });
-      g.appendChild(t);
+      if (!g.children.length) g.appendChild(el("div", "lib-note", "No apps found"));
+      applyBadges();
+      return;
+    }
+    g.className = "lib-cats";
+    var W = Math.min(innerWidth - 56, 1080), gap = 26, cols = clamp(Math.floor((W + gap) / (196 + gap)), 2, 6);
+    var cw = Math.floor((W - (cols - 1) * gap) / cols);
+    g.style.setProperty("--lcols", cols);
+    g.style.setProperty("--cw", cw + "px");
+    libGroups().forEach(function (grp) {
+      var box = el("div", "lc"), card = el("div", "lc-card"), name = el("button", "lc-name", esc(grp.name));
+      var big = grp.apps.length <= 4 ? grp.apps.slice(0, 4) : grp.apps.slice(0, 3);
+      big.forEach(function (a) { card.appendChild(libTile(a, "lc-app")); });
+      if (grp.apps.length > 4) {
+        var mini = el("button", "lc-mini");
+        mini.setAttribute("aria-label", "Show all " + grp.name);
+        grp.apps.slice(3, 7).forEach(function (a) {
+          var m = el("span", "mini", '<span class="ic"><img alt=""><span class="ph"></span></span>');
+          wantIcon(m, a.id);
+          mini.appendChild(m);
+        });
+        mini.addEventListener("click", function () { openCatView(grp); });
+        card.appendChild(mini);
+      }
+      name.addEventListener("click", function () { openCatView(grp); });
+      box.appendChild(card); box.appendChild(name);
+      g.appendChild(box);
     });
-    if (!g.children.length) g.appendChild(el("div", "lib-note", "No apps found"));
+    applyBadges();
   }
+  var catOpen = null;
+  function openCatView(grp) {
+    if (lock.shown) return;
+    catOpen = grp;
+    var v = $("#catView"), gr = $("#cvGrid");
+    $("#cvName").textContent = grp.name;
+    gr.innerHTML = "";
+    var cols = innerWidth < 640 ? 3 : 4;
+    v.style.setProperty("--fcols", cols);
+    gr.style.setProperty("--cols", cols);
+    grp.all.forEach(function (a) { gr.appendChild(libTile(a)); });
+    applyBadges();
+    v.classList.add("open");
+  }
+  function closeCatView() { catOpen = null; var v = $("#catView"); if (v) v.classList.remove("open"); }
   function setPick(on) {
     pickMode = on;
     var n = $("#libNote");
@@ -1309,6 +1448,17 @@
     afterChange();
     toast("Apps moved to Home Screen");
   }
+  // The app's own shortcuts (New Tab, Compose…), shown first when you long-press its icon
+  function shortcutItems(id) {
+    return (parse(call("getShortcuts", id), []) || []).map(function (sc) {
+      return { label: sc.label, img: sc.icon, icon: "arrow", fn: function () { call("startShortcut", sc.pkg, sc.id); } };
+    });
+  }
+  function withShortcuts(id, items) {
+    var sc = shortcutItems(id);
+    if (sc.length && items.length) items[0].sep = true;
+    return sc.concat(items);
+  }
   function showTileMenu(tile, it, where) {
     var items = [];
     if (where === "library") {
@@ -1324,6 +1474,7 @@
       if (where === "folder") items.push({ label: "Remove from Folder", icon: "minusc", fn: function () { takeOutOfFolder(it); } });
       items.push({ label: it.t === "app" ? "Remove from Home Screen" : "Delete Bookmark", icon: it.t === "app" ? "minusc" : "trash", danger: true, fn: function () { removeItem(it); } });
     }
+    if (it.t === "app" && !editing) items = withShortcuts(it.id, items);
     openCtx(tile, itemLabel(it), items, where !== "library");
   }
 
@@ -1388,6 +1539,7 @@
     $("#folder").style.setProperty("--fcols", cols);
     g.style.setProperty("--cols", cols);
     f.items.forEach(function (it) { g.appendChild(itemTile(it, "folder")); });
+    applyBadges();
   }
   function openFolder(f, rename) {
     if (lock.shown) return;
@@ -1429,12 +1581,13 @@
     var r = src.getBoundingClientRect();
     var icon = src.cloneNode(true);
     icon.classList.add("ctx-icon");
+    ["has-img", "legacy", "web"].forEach(function (c) { if (tile.classList.contains(c)) icon.classList.add("c-" + c); }); // keep the real icon showing in the copy
     icon.style.left = r.left + "px"; icon.style.top = r.top + "px";
     icon.style.width = r.width + "px"; icon.style.height = r.height + "px";
     ctx.appendChild(icon);
     var m = el("div", "ctx-menu");
     items.forEach(function (it) {
-      var b = el("button", it.danger ? "danger" : "", "<span></span>" + I(it.icon));
+      var b = el("button", (it.danger ? "danger" : "") + (it.sep ? " sep" : ""), "<span></span>" + (safeImg(it.img) ? '<img class="ctx-img" alt="" src="' + it.img + '">' : I(it.icon)));
       b.firstChild.textContent = it.label;
       b.addEventListener("click", function (e) { e.stopPropagation(); if (ctxHeld) return; closeCtx(); it.fn(); });
       m.appendChild(b);
@@ -1597,10 +1750,11 @@
     }
     var merge = d.merge && d.merge.classList.contains("merge-target") ? d.merge : null, it = d.tile._item, made = null;
     if (merge) { merge.classList.remove("merge-target"); d.tile.remove(); }
-    layout.dock = $$("#dock .tile").map(function (t) { return t._item; }).filter(Boolean);
+    var oldDock = layout.dock, oldHome = layout.home;
+    layout.dock = mergeHidden(oldDock, $$("#dock .tile").map(function (t) { return t._item; }).filter(Boolean));
     var home = [];
     $$(".grid.home").forEach(function (g) { $$(".tile", g).forEach(function (t) { if (t._item) home.push(t._item); }); });
-    layout.home = home;
+    layout.home = mergeHidden(oldHome, home);
     if (merge) {
       var target = merge._item;
       if (target.t === "folder") target.items.push(it);
@@ -1796,6 +1950,7 @@
     wasPlaying = pl;
   };
   window.onNotifications = function () {
+    loadBadges(); applyBadges();
     if ($("#nc").classList.contains("open")) renderNC();
     if (lock.shown) renderNotesInto($("#lkList"), true);
   };
@@ -1837,7 +1992,8 @@
       '<button class="mod" data-c="settings" style="grid-area:set" aria-label="Settings">' + I("gear") + "</button>" +
       '<button class="mod" data-c="edit" style="grid-area:edit" aria-label="Edit Home Screen">' + I("apps") + "</button>" +
       '<button class="mod" data-c="slate" style="grid-area:slate" aria-label="Slate settings">' + I("sliders") + "</button>" +
-      '<button class="mod rec-mod" data-c="recents" style="grid-area:rec" id="ccRec"></button>';
+      '<button class="mod rec-mod" data-c="recents" style="grid-area:rec" id="ccRec"></button>' +
+      '<button class="mod focus-mod" data-c="focus" style="grid-area:focus" id="ccFocus"></button>';
     $$("[data-c]", g).forEach(function (b) {
       if (b.classList.contains("slider")) return bindSlider(b);
       b.addEventListener("click", function (e) { e.stopPropagation(); ccAction(b.dataset.c); });
@@ -1848,6 +2004,7 @@
     if (c === "edit") { closeCC(); goPage(0); return setEditing(true); }
     if (c === "slate") { closeCC(); return openSheet(); }
     if (c === "recents") { closeCC(); return openSwitcher(); }
+    if (c === "focus") return openFocusPop();
     if (c === "darkmode") {
       haptic();
       settings.theme = lightOn ? "dark" : "light"; saveSettings(); applyTheme(); renderCC();
@@ -1897,13 +2054,20 @@
     if (!vol._dragging) setSlider(vol, c.volume || 0);
     renderCCMedia();
     renderCCRecents();
+    var f = curFocus(), fb = $("#ccFocus");
+    fb.classList.toggle("on", !!f);
+    fb.innerHTML = '<span class="fm-ic">' + I(f ? f.icon : "moon") + '</span><span class="fm-t"><b></b><small></small></span>';
+    fb.querySelector("b").textContent = f ? f.name : "Focus";
+    fb.querySelector("small").textContent = f ? focusSub(f) : "";
+    fb.querySelector(".fm-ic").style.color = f ? f.color : "";
   }
   function renderCCRecents() {
     var b = $("#ccRec");
     if (!b) return;
-    var list = (sysRecents || []).slice(0, 3);
+    var list = (sysRecents || []).slice(0, 2);
     b.innerHTML = '<span class="rm-ic">' + I("stack") + '</span><span class="rm-t"><b>Recent Apps</b><span></span></span><span class="rm-apps"></span>';
     b.querySelector(".rm-t span").textContent = sysRecents ? (list.length ? "Tap to see all" : "Nothing yet") : "Tap to allow access";
+    b.classList.toggle("has-apps", list.length > 0);
     list.forEach(function (r) {
       var t = makeTile(r.app.label, "rm-tile");
       wantIcon(t, r.app.id);
@@ -2120,6 +2284,8 @@
     ["Lock Screen", "slate notification previews", "slate:Lock Screen"],
     ["Weather Location", "city temperature celsius fahrenheit slate", "slate:Weather"],
     ["Add Widget", "widgets smart stack slate", "slate:gallery"],
+    ["StandBy", "charging bedside night clock slate", "slate:StandBy"],
+    ["Focus", "do not disturb work sleep personal schedule slate", "slate:Focus"],
     ["Slate Settings", "home screen launcher slate", "slate:"]
   ];
   function setMatches(q) {
@@ -2290,6 +2456,20 @@
       swrow("Show Notification Previews", settings.lockPreviews, function (v) { settings.lockPreviews = v; saveSettings(); })
     ], "Appears when you wake the tablet from the Home Screen. Your PIN, fingerprint or face unlock still protects the tablet; inside other apps Samsung's lock screen appears."));
 
+    s.appendChild(group("Focus", focus.modes.map(function (m) {
+      var r = srow(m.name, focus.active === m.id ? "On" : m.sched.on ? "Scheduled" : "", function () { openFocusEditor(m.id); });
+      var ic = el("span", "gw-ic", I(m.icon));
+      ic.style.background = m.color;
+      r.insertBefore(ic, r.firstChild);
+      r.classList.add("gw");
+      return r;
+    }), "Turn a Focus on from Control Center. Each one can silence notifications, hide apps, change the wallpaper and turn on by itself on a schedule."));
+
+    s.appendChild(group("StandBy", [
+      swrow("StandBy", settings.standby !== false, function (v) { settings.standby = v; saveSettings(); }),
+      swrow("Night Mode", settings.standbyNight !== false, function (v) { settings.standbyNight = v; saveSettings(); })
+    ], "While charging in landscape, StandBy shows a big clock, widgets or photos: after 30 seconds on the Home Screen, or straight away on the Lock Screen. The screen stays on while it shows. Swipe sideways to change views; tap, then Done to leave. Night Mode turns it red from 10 PM to 6 AM."));
+
     s.appendChild(group("Permissions", [
       srow("Notification Access", c.notifAccess ? "On" : "Off", function () { call("control", "notifAccess", 0); }),
       srow("Modify System Settings", c.canWrite ? "On" : "Off", function () { call("control", "writeSettings", 0); }),
@@ -2327,6 +2507,7 @@
       segrow("Icon Size", [["s", "Small"], ["m", "Default"], ["l", "Large"]], settings.iconSize, function (v) { settings.iconSize = v; relayout(); }),
       segrow("Icons per Row", [["-1", "Fewer"], ["0", "Default"], ["1", "More"]], String(settings.colsDelta || 0), function (v) { settings.colsDelta = +v; relayout(); }),
       swrow("Show App Names", settings.labels !== false, function (v) { settings.labels = v; saveSettings(); renderHome(); }),
+      swrow("Notification Badges", settings.badges !== false, function (v) { settings.badges = v; saveSettings(); loadBadges(); applyBadges(); }),
       swrow("Show Dock", settings.dock !== false, function (v) { settings.dock = v; saveSettings(); applyStatusBarSetting(); renderHome(); }),
       swrow("Recent Apps in Dock", settings.dockRecents && !!sysRecents, function (v) {
         settings.dockRecents = v; saveSettings();
@@ -2461,7 +2642,7 @@
     closeCtx();
     if (sheetOpen()) closeSheet();
     if (openFolderItem) closeFolder();
-    closeSwitcher();
+    closeSwitcher(); closeCatView(); closeStandby(); closeFocusPop();
     ["#spot", "#cc", "#nc"].forEach(function (q) { var o = $(q); o.classList.remove("open", "drag"); o.style.transform = ""; o.style.opacity = ""; });
     $("#spInput").blur();
     endDrag(); endWDrag(); pendingDrag = null;
@@ -2471,7 +2652,7 @@
     document.body.classList.add("locked");
     var L = $("#lock");
     if (first) { L.classList.remove("drag"); L.style.transform = ""; }
-    $("#lkWall").style.background = wallFor(settings.wall);
+    $("#lkWall").style.background = wallFor(effWall());
     L.classList.add("open");
     goPage(0, false);
     renderLock();
@@ -2539,12 +2720,265 @@
     });
   })();
 
+  // ---------- Focus modes ----------
+  function defaultFocus() {
+    function m(id, name, icon, color, dnd, from, to, days, wall) {
+      return { id: id, name: name, icon: icon, color: color, dnd: dnd, hide: [], wall: wall || null, sched: { on: false, from: from, to: to, days: days } };
+    }
+    return { active: null, by: null, dndBySlate: false, offUntil: 0, modes: [
+      m("dnd", "Do Not Disturb", "moon", "#5e5ce6", true, "22:00", "07:00", "all"),
+      m("personal", "Personal", "person", "#bf5af2", false, "18:00", "22:00", "all"),
+      m("work", "Work", "briefcase", "#30b0c7", false, "09:00", "17:00", "weekdays"),
+      m("sleep", "Sleep", "bed", "#34c759", true, "22:30", "07:00", "all", "graphite")
+    ] };
+  }
+  var focus = store.get("focus", null) || defaultFocus();
+  function saveFocus() { store.set("focus", focus); }
+  function focusById(id) { return focus.modes.filter(function (m) { return m.id === id; })[0] || null; }
+  function curFocus() { return focus.active ? focusById(focus.active) : null; }
+  function isHidden(it) { var f = curFocus(); return !!(f && it && it.t === "app" && f.hide.indexOf(it.id) >= 0); }
+  function focusVisible(it) { return !isHidden(it); }
+  function mergeHidden(orig, vis) { // keep apps a Focus hides in their places when the Home Screen is rearranged
+    if (!curFocus()) return vis;
+    var q = vis.slice(), out = [];
+    orig.forEach(function (x) { if (isHidden(x) && vis.indexOf(x) < 0) out.push(x); else if (q.length) out.push(q.shift()); });
+    return out.concat(q);
+  }
+  function hmToMin(t) { var m = /^(\d\d?):(\d\d)/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : 0; }
+  function inWindow(f, d) {
+    var sc = f.sched, m = d.getHours() * 60 + d.getMinutes(), a = hmToMin(sc.from), b = hmToMin(sc.to), day = d.getDay();
+    var inside = a <= b ? m >= a && m < b : m >= a || m < b;
+    if (!inside) return false;
+    if (sc.days === "weekdays") { if (a > b && m < b) day = (day + 6) % 7; return day >= 1 && day <= 5; }
+    return true;
+  }
+  function windowEnd(f, d) { var e = new Date(d), b = hmToMin(f.sched.to); e.setHours(Math.floor(b / 60), b % 60, 0, 0); if (e <= d) e.setDate(e.getDate() + 1); return e.getTime(); }
+  function fmtHM(t) { var b = hmToMin(t), d = new Date(); d.setHours(Math.floor(b / 60), b % 60, 0, 0); return hm(d); }
+  function setFocus(id, by) {
+    var prev = curFocus(), next = id ? focusById(id) : null;
+    if (prev && next && prev.id === next.id) return;
+    if (prev && !next && by === "manual" && focus.by === "schedule" && prev.sched.on) focus.offUntil = windowEnd(prev, new Date());
+    if (focus.dndBySlate && !(next && next.dnd)) { call("control", "dndOff", 0); focus.dndBySlate = false; }
+    focus.active = next ? next.id : null;
+    focus.by = next ? by : null;
+    if (next && next.dnd) {
+      refreshControls();
+      if (controls.dndAccess === false) toast("Allow Do Not Disturb access to silence notifications");
+      else { call("control", "dndOn", 0); focus.dndBySlate = true; }
+    }
+    saveFocus();
+    applyFocus();
+    if (by !== "schedule" || next) toast(next ? next.name + " On" : (prev ? prev.name : "Focus") + " Off");
+  }
+  function applyFocus() {
+    var f = curFocus();
+    document.body.classList.toggle("focus-on", !!f);
+    $("#sbFocus").innerHTML = f ? I(f.icon) : "";
+    $("#sbFocus").style.color = f ? f.color : "";
+    var lf = $("#lkFocus");
+    lf.innerHTML = f ? I(f.icon) + "<span></span>" : "";
+    if (f) { lf.querySelector("span").textContent = f.name; lf.style.color = f.color; }
+    applyWall();
+    renderHome();
+    if (ccOpen()) renderCC();
+    if ($("#focusPop").classList.contains("open")) renderFocusPop();
+    setTimeout(refreshControls, 300);
+  }
+  function focusCheck() {
+    var d = new Date(), f = curFocus();
+    if (f && focus.by === "schedule" && !inWindow(f, d)) { setFocus(null, "schedule"); f = null; }
+    if (f || Date.now() < (focus.offUntil || 0)) return;
+    var due = focus.modes.filter(function (m) { return m.sched.on && inWindow(m, d); })[0];
+    if (due) setFocus(due.id, "schedule");
+  }
+  function focusSub(m) {
+    if (focus.active === m.id) return focus.by === "schedule" ? "Until " + fmtHM(m.sched.to) : "On";
+    return m.sched.on ? fmtHM(m.sched.from) + " – " + fmtHM(m.sched.to) + (m.sched.days === "weekdays" ? ", weekdays" : "") : "";
+  }
+  function renderFocusPop() {
+    var box = $("#foList");
+    box.innerHTML = "";
+    focus.modes.forEach(function (m) {
+      var on = focus.active === m.id;
+      var b = el("button", "fo-pill" + (on ? " on" : ""), '<span class="fo-ic">' + I(m.icon) + '</span><span class="fo-t"><b></b><small></small></span><span class="fo-more" aria-label="Options">' + I("sliders") + "</span>");
+      b.querySelector("b").textContent = m.name;
+      b.querySelector("small").textContent = focusSub(m);
+      b.querySelector(".fo-ic").style.background = on ? "#fff" : m.color;
+      b.querySelector(".fo-ic").style.color = on ? m.color : "#fff";
+      if (on) b.style.background = m.color;
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (e.target.closest(".fo-more")) { closeFocusPop(); closeCC(); openFocusEditor(m.id); return; }
+        haptic();
+        setFocus(on ? null : m.id, "manual");
+      });
+      box.appendChild(b);
+    });
+  }
+  function openFocusPop() { if (lock.shown) return; renderFocusPop(); $("#focusPop").classList.add("open"); }
+  function closeFocusPop() { $("#focusPop").classList.remove("open"); }
+  function openFocusEditor(id) {
+    var m = focusById(id);
+    if (!m || lock.shown) return;
+    closeCtx();
+    sheetMode = "focus";
+    var s = $("#sheet");
+    s.innerHTML = '<div class="sh-bar">' + esc(m.name) + '<button id="shDone">Done</button></div>';
+    tapOnly($("#shDone"), closeSheet);
+    var on = focus.active === m.id;
+    s.appendChild(group("", [srow(on ? "Turn Off " + m.name : "Turn On " + m.name, null, function () { setFocus(on ? null : m.id, "manual"); openFocusEditor(id); }, on ? "red" : "blue")]));
+    s.appendChild(group("Notifications", [swrow("Turn On Do Not Disturb", m.dnd, function (v) { m.dnd = v; saveFocus(); if (focus.active === m.id) { call("control", v ? "dndOn" : "dndOff", 0); focus.dndBySlate = v; saveFocus(); } })],
+      "Silences calls and notifications while " + m.name + " is on. Needs Do Not Disturb access (Settings → Permissions)."));
+    s.appendChild(group("Home Screen", [srow("Hide Apps", m.hide.length ? m.hide.length + (m.hide.length === 1 ? " app" : " apps") : "None", function () { openFocusApps(id); })],
+      "Hidden apps leave your Home Screen and Dock while " + m.name + " is on. They stay in the App Library."));
+    var walls = el("div", "walls");
+    [null].concat(settings.customWall ? ["custom"] : [], Object.keys(WALLS)).forEach(function (k) {
+      var w = el("button", "wsw" + (m.wall === k ? " on" : "") + (k ? "" : " add"), k ? "" : I("x") + "<span>Same</span>");
+      if (k) w.style.background = wallFor(k);
+      w.setAttribute("aria-label", k || "Keep my wallpaper");
+      w.addEventListener("click", function () { m.wall = k; saveFocus(); if (focus.active === m.id) applyWall(); openFocusEditor(id); });
+      walls.appendChild(w);
+    });
+    s.appendChild(group("Wallpaper", [walls], "Use a different wallpaper while " + m.name + " is on."));
+    var from = el("div", "srow", '<span>From</span><input type="time" class="tm">'), to = el("div", "srow", '<span>To</span><input type="time" class="tm">');
+    from.querySelector("input").value = m.sched.from; to.querySelector("input").value = m.sched.to;
+    from.querySelector("input").addEventListener("change", function () { if (this.value) { m.sched.from = this.value; saveFocus(); focusCheck(); } });
+    to.querySelector("input").addEventListener("change", function () { if (this.value) { m.sched.to = this.value; saveFocus(); focusCheck(); } });
+    s.appendChild(group("Schedule", [
+      swrow("Turn On Automatically", m.sched.on, function (v) { m.sched.on = v; focus.offUntil = 0; saveFocus(); focusCheck(); openFocusEditor(id); }),
+      m.sched.on ? from : null, m.sched.on ? to : null,
+      m.sched.on ? segrow("Days", [["all", "Every Day"], ["weekdays", "Weekdays"]], m.sched.days, function (v) { m.sched.days = v; saveFocus(); focusCheck(); }) : null
+    ]));
+    $("#sheetWrap").classList.add("open");
+  }
+  function openFocusApps(id) {
+    var m = focusById(id), s = $("#sheet");
+    sheetMode = "focus";
+    s.innerHTML = '<div class="sh-bar"><button id="shBack" class="sh-back">' + I("chevron") + esc(m.name) + '</button>Hide Apps<button id="shDone">Done</button></div>';
+    tapOnly($("#shDone"), function () { openFocusEditor(id); });
+    tapOnly($("#shBack"), function () { openFocusEditor(id); });
+    var rows = apps.map(function (a) {
+      var r = swrow(a.label, m.hide.indexOf(a.id) >= 0, function (v) {
+        m.hide = m.hide.filter(function (x) { return x !== a.id; });
+        if (v) m.hide.push(a.id);
+        saveFocus();
+        if (focus.active === m.id) renderHome();
+      });
+      var ic = el("span", "ic fa-ic", '<img alt=""><span class="ph"></span>');
+      ic.querySelector(".ph").textContent = a.label.charAt(0);
+      r.insertBefore(ic, r.firstChild);
+      r.classList.add("fa-row");
+      wantIcon(r, a.id);
+      return r;
+    });
+    s.appendChild(group("", rows, "Switch on the apps to hide while " + m.name + " is on."));
+    s.scrollTop = 0;
+  }
+
+  // ---------- StandBy: a bedside view while charging in landscape ----------
+  var stb = { open: false }, lastTouch = Date.now(), appFg = true, stbDoneT;
+  document.addEventListener("pointerdown", function () { lastTouch = Date.now(); }, true);
+  function standbyEligible() { return settings.standby !== false && !!battery.charging && innerWidth > innerHeight && appFg; }
+  function standbyCheck() {
+    if (stb.open) { if (!standbyEligible()) closeStandby(); return; }
+    if (!standbyEligible() || drag || wdrag || editing) return;
+    var idle = Date.now() - lastTouch;
+    if (lock.shown) { if (idle > 3000 && !$("#lock").classList.contains("drag")) openStandby(); }
+    else if (idle > 30000 && !anyOverlay()) openStandby();
+  }
+  function stbScale(box, sz) {
+    var B = 2 * (geo.ws || 160) + (geo.wg || 20), bw = B, bh = sz === "m" ? geo.ws || 160 : B;
+    box.style.width = bw + "px"; box.style.height = bh + "px";
+    var pw = box.parentNode.clientWidth - 24, ph = box.parentNode.clientHeight - 24;
+    box.style.transform = "translate(-50%, -50%) scale(" + Math.min(pw / bw, ph / bh).toFixed(3) + ")";
+  }
+  function buildStandby() {
+    var st = $("#stStack");
+    st.innerHTML = "";
+    var media = parse(call("getMedia"), {}) || {}, items = [["weather", "l"], ["calendar", "l"]];
+    if (media.title) items.unshift(["music", "m"]);
+    items.forEach(function (x) {
+      var pg = el("div", "spage"), box = el("div", "stb-w"), w = el("div", "widget w-" + x[0] + " sz-" + x[1]);
+      w._w = { type: x[0], size: x[1] };
+      box.appendChild(w); pg.appendChild(box); st.appendChild(pg);
+      box._sz = x[1];
+    });
+    renderWeatherW(); renderCalendarW(); renderMusicW();
+    loadEvents();
+    requestAnimationFrame(function () { $$(".stb-w", st).forEach(function (b) { stbScale(b, b._sz); }); });
+    loadPhoto(false);
+    renderStandbyPhoto();
+    renderStandbyTime(true);
+  }
+  function renderStandbyPhoto() {
+    if (!stb.open) return;
+    var v = $("#stPhoto"), ok = !!call("hasPermission", "photos");
+    v.classList.toggle("empty", !ok || !photo || !!photo.empty);
+    if (!ok) {
+      v.style.backgroundImage = "";
+      $("#stPMsg").innerHTML = '<b>Photos</b><span>Show your photos while charging.</span><button class="as-btn">Allow Photos</button>';
+      $("#stPMsg button").addEventListener("click", function (e) { e.stopPropagation(); call("requestPermission", "photos"); });
+      return;
+    }
+    $("#stPMsg").innerHTML = photo && photo.empty ? "<b>No Photos Yet</b>" : "";
+    if (photo && safeImg(photo.data)) v.style.backgroundImage = 'url("' + photo.data + '")';
+  }
+  function renderStandbyTime(force) {
+    if (!stb.open) return;
+    var d = new Date(), h = d.getHours();
+    $("#stAnalog").innerHTML = analog(d);
+    var t = hm(d).replace(/\s?[AP]M$/i, "");
+    $("#stBig").textContent = t;
+    $("#stPTime").textContent = t;
+    var date = dayFmt.format(d) + ", " + mdDate.format(d);
+    $("#stDate").textContent = date;
+    $("#stPDate").textContent = date;
+    var wx = wxData && wxData.current ? wxIcon(wxData.current.weather_code, wxData.current.is_day) + Math.round(wxData.current.temperature_2m) + "°" : "";
+    $("#stWx").innerHTML = wx;
+    if (force || d.getSeconds() === 0) {
+      $("#standby").classList.toggle("night", settings.standbyNight !== false && (h >= 22 || h < 6));
+      $("#stPages").style.setProperty("--shx", (Math.round(Math.random() * 12) - 6) + "px"); // gentle pixel shift
+      $("#stPages").style.setProperty("--shy", (Math.round(Math.random() * 12) - 6) + "px");
+      $("#standby").style.setProperty("--acc", wallAccent());
+      if (!force && d.getMinutes() % 2 === 0 && settings.stbPage === 1 && call("hasPermission", "photos")) loadPhoto(true);
+    }
+  }
+  function openStandby() {
+    if (stb.open) return;
+    stb.open = true;
+    closeCtx(); if (sheetOpen()) closeSheet();
+    var v = $("#standby");
+    v.classList.add("open");
+    buildStandby();
+    var pages = $("#stPages");
+    pages.scrollLeft = clamp(settings.stbPage || 0, 0, 2) * pages.clientWidth;
+    stbDots();
+    call("setKeepAwake", true);
+  }
+  function closeStandby() {
+    if (!stb.open) return;
+    stb.open = false;
+    lastTouch = Date.now();
+    $("#standby").classList.remove("open", "chrome");
+    call("setKeepAwake", false);
+  }
+  function stbDots() {
+    var i = Math.round($("#stPages").scrollLeft / Math.max(1, innerWidth));
+    $$("#stDots i").forEach(function (d, k) { d.classList.toggle("on", k === i); });
+    return i;
+  }
+  setInterval(standbyCheck, 5000);
+  window.onPauseApp = function () { appFg = false; closeStandby(); };
+
   // ---------- Native hooks ----------
   window.onBack = function () {
+    if (stb.open) return closeStandby();
     if (drag || wdrag || lock.shown) return;
     if (ctxOpen()) return closeCtx();
     if (sheetOpen()) return closeSheet();
+    if ($("#focusPop").classList.contains("open")) return closeFocusPop();
     if (swOpen()) return closeSwitcher();
+    if (catOpen) return closeCatView();
     if (openFolderItem) return closeFolder();
     if ($("#spot").classList.contains("open")) return closeSpot();
     if ($("#cc").classList.contains("open")) return closeCC();
@@ -2553,10 +2987,11 @@
     if (currentPage() > 0) return goPage(0);
   };
   window.onHome = function () {
+    if (stb.open) { closeStandby(); return; }
     if (lock.shown) { if (lock.open) hideLock(); return; }
     closeCtx();
     if (sheetOpen()) closeSheet();
-    closeSwitcher();
+    closeSwitcher(); closeCatView(); closeFocusPop();
     if (openFolderItem) closeFolder();
     if ($("#spot").classList.contains("open")) closeSpot();
     if ($("#cc").classList.contains("open")) closeCC();
@@ -2565,7 +3000,8 @@
     goPage(0);
   };
   window.onResume = function () {
-    checkDesk(); updateTime(); loadWeather(false); refreshControls(); checkDefault(); loadEvents(); renderMusicW();
+    appFg = true; lastTouch = Date.now(); focusCheck();
+    checkDesk(); loadBadges(); updateTime(); loadWeather(false); refreshControls(); checkDefault(); loadEvents(); renderMusicW();
     if (hasWidget("photos") && (!photo || Date.now() - photoAt > 30 * 60e3)) loadPhoto(!!photo);
     if ($("#nc").classList.contains("open")) renderNC();
     if (lock.shown) renderLock();
@@ -2604,6 +3040,7 @@
 
     loadApps();
     loadRecents();
+    loadBadges();
     if (!layout) buildDefaultLayout();
     if (!layout.widgets) layout.widgets = defaultWidgets();
     reconcile();
@@ -2637,6 +3074,8 @@
     tapOnly($("#sbLeft"), function () { if (lock.shown) return; if ($("#nc").classList.contains("open")) closeNC(); else openNC(); });
     tapOnly($("#sbRight"), function () { if (lock.shown) return; if ($("#cc").classList.contains("open")) closeCC(); else openCC(); });
     tapOnly($("#lkTorch"), function () { haptic(); call("control", "torch", 0); });
+    $("#focusPop").addEventListener("click", function (e) { if (!e.target.closest(".fo-pill")) closeFocusPop(); });
+    applyFocus(); focusCheck();
     tapOnly($("#lkCam"), function () { call("control", "camera", 0); });
     $("#lkTorch").innerHTML = I("torch");
     $("#lkCam").innerHTML = I("camera");
@@ -2658,6 +3097,17 @@
       call("clearNotifications");
     });
     $("#ctx").addEventListener("click", function (e) { if (!ctxHeld && !e.target.closest(".ctx-menu")) closeCtx(); });
+    $("#stPages").addEventListener("scroll", function () { var i = stbDots(); if (settings.stbPage !== i) { settings.stbPage = i; saveSettings(); if (i === 1) renderStandbyPhoto(); } }, { passive: true });
+    $("#standby").addEventListener("click", function (e) {
+      if (e.target.closest("#stDone")) { e.stopPropagation(); closeStandby(); return; }
+      if (e.target.closest("button")) return;
+      var v = $("#standby");
+      v.classList.add("chrome");
+      clearTimeout(stbDoneT);
+      stbDoneT = setTimeout(function () { v.classList.remove("chrome"); }, 4000);
+    });
+    window.addEventListener("resize", function () { if (stb.open) { standbyCheck(); $$("#stStack .stb-w").forEach(function (b) { stbScale(b, b._sz); }); } });
+    $("#catView").addEventListener("click", function (e) { if (!e.target.closest(".fd-panel")) closeCatView(); });
     $("#appsw").addEventListener("click", function (e) {
       if (e.target.closest(".as-btn")) return;
       var c = e.target.closest(".as-card");

@@ -11,7 +11,7 @@
 
 <div id="statusbar">
   <button class="sb-zone" id="sbLeft" aria-label="Notification Center"><span id="sbTime"></span><span id="sbDate"></span></button>
-  <button class="sb-zone sb-right" id="sbRight" aria-label="Control Center"><span id="sbWifi"></span><span id="sbPct"></span><span class="sb-bat" id="sbBat"><i></i></span></button>
+  <button class="sb-zone sb-right" id="sbRight" aria-label="Control Center"><span class="sb-focus" id="sbFocus"></span><span id="sbWifi"></span><span id="sbPct"></span><span class="sb-bat" id="sbBat"><i></i></span></button>
 </div>
 
 <div id="home">
@@ -42,6 +42,11 @@
 <div id="folder" class="overlay">
   <input class="fd-name" id="fdName" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Folder name">
   <div class="fd-panel" id="fdPanel"><div class="grid fgrid" id="fdGrid"></div></div>
+</div>
+
+<div id="catView" class="overlay">
+  <div class="fd-name cv-name" id="cvName"></div>
+  <div class="fd-panel" id="cvPanel"><div class="grid fgrid" id="cvGrid"></div></div>
 </div>
 
 <div id="nc" class="overlay">
@@ -77,6 +82,8 @@
   <div class="as-empty" id="swEmpty"></div>
 </div>
 
+<div id="focusPop" class="overlay"><div class="fo-list" id="foList"></div></div>
+
 <div id="ctx" class="overlay"></div>
 
 <div id="sheetWrap" class="overlay"><div class="sheet" id="sheet"></div></div>
@@ -87,6 +94,7 @@
     <div class="lk-top">
       <div class="lk-pad" id="lkPad"></div>
       <div class="lk-date" id="lkDate"></div>
+      <div class="lk-focus" id="lkFocus"></div>
       <div class="lk-time" id="lkTime"></div>
       <div id="lkMedia"></div>
     </div>
@@ -98,6 +106,25 @@
     <button class="lk-btn" id="lkCam" aria-label="Camera"></button>
   </div>
   <div class="nc-handle lk-bar"></div>
+</div>
+
+<div id="standby" class="overlay">
+  <div class="st-pages" id="stPages">
+    <section class="stp stp-widgets">
+      <div class="st-panel st-analog" id="stAnalog"></div>
+      <div class="st-panel"><div class="stack st-stack" id="stStack"></div></div>
+    </section>
+    <section class="stp stp-photo" id="stPhoto">
+      <div class="st-pmsg as-empty" id="stPMsg"></div>
+      <div class="st-pinfo"><div class="st-pdate" id="stPDate"></div><div class="st-ptime" id="stPTime"></div></div>
+    </section>
+    <section class="stp stp-clock">
+      <div class="st-top"><span id="stDate"></span><span class="st-wx" id="stWx"></span></div>
+      <div class="st-big" id="stBig"></div>
+    </section>
+  </div>
+  <div class="st-dots" id="stDots"><i></i><i></i><i></i></div>
+  <button class="st-done" id="stDone">Done</button>
 </div>
 
 <div id="toast"></div>

@@ -36,6 +36,11 @@ import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.LauncherApps;
+import android.content.pm.ApplicationInfo;
+import android.os.UserHandle;
+import android.graphics.Rect;
+import android.view.WindowManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
@@ -200,6 +205,7 @@ public class MainActivity extends Activity {
         // Paused because the screen went off: Slate is still the app on top.
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm == null || pm.isInteractive()) foreground = false;
+        js("window.onPauseApp&&onPauseApp()");
     }
 
     @Override
@@ -681,6 +687,69 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    // ---------- App shortcuts (long-press quick actions; Android 7.1+, default home app only) ----------
+
+    private String shortcutsJson(String id) {
+        JSONArray arr = new JSONArray();
+        if (android.os.Build.VERSION.SDK_INT < 25 || id == null) return arr.toString();
+        try {
+            LauncherApps la = (LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE);
+            if (!(Boolean) LauncherApps.class.getMethod("hasShortcutHostPermission").invoke(la)) return arr.toString();
+            int slash = id.indexOf('/');
+            String pkg = slash > 0 ? id.substring(0, slash) : id;
+            Class<?> qc = Class.forName("android.content.pm.LauncherApps$ShortcutQuery");
+            Object q = qc.newInstance();
+            qc.getMethod("setPackage", String.class).invoke(q, pkg);
+            if (slash > 0) qc.getMethod("setActivity", ComponentName.class).invoke(q, new ComponentName(pkg, id.substring(slash + 1)));
+            qc.getMethod("setQueryFlags", int.class).invoke(q, 1 | 8); // dynamic + manifest
+            List<?> list = (List<?>) LauncherApps.class.getMethod("getShortcuts", qc, UserHandle.class).invoke(la, q, android.os.Process.myUserHandle());
+            if (list == null) return arr.toString();
+            final Class<?> si = Class.forName("android.content.pm.ShortcutInfo");
+            final java.lang.reflect.Method rank = si.getMethod("getRank"), dyn = si.getMethod("isDynamic");
+            List<Object> sorted = new ArrayList<Object>(list);
+            Collections.sort(sorted, new Comparator<Object>() {
+                public int compare(Object a, Object b) {
+                    try {
+                        boolean da = (Boolean) dyn.invoke(a), db = (Boolean) dyn.invoke(b);
+                        if (da != db) return da ? 1 : -1; // the app's fixed shortcuts first
+                        return ((Integer) rank.invoke(a)) - ((Integer) rank.invoke(b));
+                    } catch (Exception e) { return 0; }
+                }
+            });
+            int dpi = getResources().getDisplayMetrics().densityDpi;
+            for (Object o : sorted) {
+                if (arr.length() >= 4) break;
+                if (!(Boolean) si.getMethod("isEnabled").invoke(o)) continue;
+                CharSequence label = (CharSequence) si.getMethod("getShortLabel").invoke(o);
+                if (label == null || label.length() == 0) continue;
+                JSONObject j = new JSONObject();
+                j.put("id", si.getMethod("getId").invoke(o));
+                j.put("pkg", pkg);
+                j.put("label", label.toString());
+                try {
+                    Drawable d = (Drawable) LauncherApps.class.getMethod("getShortcutIconDrawable", si, int.class).invoke(la, o, dpi);
+                    if (d != null) {
+                        Bitmap bm;
+                        if (isAdaptive(d)) {
+                            Drawable fg = layer(d, "getForeground"), bg = layer(d, "getBackground");
+                            int sz = 108, v = 72, inset = (sz - v) / 2;
+                            Bitmap full = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+                            Canvas cv = new Canvas(full);
+                            if (bg != null) { bg.setBounds(0, 0, sz, sz); bg.draw(cv); }
+                            if (fg != null) { fg.setBounds(0, 0, sz, sz); fg.draw(cv); }
+                            bm = Bitmap.createBitmap(full, inset, inset, v, v);
+                            full.recycle();
+                        } else bm = render(d, 72);
+                        j.put("icon", png(bm));
+                        bm.recycle();
+                    }
+                } catch (Throwable ignored) { }
+                arr.put(j);
+            }
+        } catch (Throwable ignored) { }
+        return arr.toString();
+    }
+
     // ---------- Contacts (search) ----------
 
     private String firstValue(Uri uri, String col, String idCol, long id) {
@@ -920,6 +989,13 @@ public class MainActivity extends Activity {
                     o.put("id", ai.packageName + "/" + ai.name);
                     o.put("pkg", ai.packageName);
                     o.put("label", String.valueOf(ri.loadLabel(pm)));
+                    ApplicationInfo app = ai.applicationInfo;
+                    int cat = -1;
+                    try { cat = app.getClass().getField("category").getInt(app); } catch (Throwable ignored) { } // Android 8+
+                    o.put("cat", cat);
+                    if ((app.flags & (1 << 25)) != 0) o.put("game", true); // FLAG_IS_GAME
+                    if ((app.flags & ApplicationInfo.FLAG_SYSTEM) != 0) o.put("sys", true);
+                    try { o.put("installed", pm.getPackageInfo(ai.packageName, 0).firstInstallTime); } catch (Exception ignored) { }
                 } catch (JSONException ignored) { }
                 out.add(o);
             }
@@ -1023,6 +1099,35 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String searchContacts(String q) { return contactsJson(q); }
+
+        @JavascriptInterface
+        public String getShortcuts(String id) { return shortcutsJson(id); }
+
+        @JavascriptInterface
+        public void startShortcut(final String pkg, final String sid) {
+            handler.post(new Runnable() {
+                public void run() {
+                    try {
+                        LauncherApps la = (LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                        LauncherApps.class.getMethod("startShortcut", String.class, String.class, Rect.class, Bundle.class, UserHandle.class)
+                                .invoke(la, pkg, sid, null, null, android.os.Process.myUserHandle());
+                    } catch (Throwable t) {
+                        toast("Can't open that shortcut");
+                    }
+                }
+            });
+        }
+
+        /** Keeps the screen on while StandBy is showing. */
+        @JavascriptInterface
+        public void setKeepAwake(final boolean on) {
+            handler.post(new Runnable() {
+                public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
 
         @JavascriptInterface
         public void openContact(final String uri) {
@@ -1194,6 +1299,7 @@ public class MainActivity extends Activity {
                     o.put("text", text == null ? "" : text.toString());
                     o.put("time", sbn.getPostTime());
                     o.put("clearable", sbn.isClearable());
+                    o.put("number", n.number);
                 } catch (JSONException ignored) { }
                 out.put(o);
             }
@@ -1553,6 +1659,13 @@ public class MainActivity extends Activity {
                         nm.setInterruptionFilter(on ? NotificationManager.INTERRUPTION_FILTER_ALL
                                 : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
                     }
+                    break;
+                }
+                case "dndOn":
+                case "dndOff": {
+                    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                    if (nm.isNotificationPolicyAccessGranted())
+                        nm.setInterruptionFilter("dndOn".equals(name) ? NotificationManager.INTERRUPTION_FILTER_PRIORITY : NotificationManager.INTERRUPTION_FILTER_ALL);
                     break;
                 }
                 case "rotation":
