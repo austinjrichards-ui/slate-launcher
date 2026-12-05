@@ -235,10 +235,11 @@
   var settings = Object.assign({
     unit: /^en-(US|LR)|^my/i.test(lang) ? "F" : "C",
     clock: /^en-(US|CA|AU|NZ|PH|IN)/i.test(lang) ? "12" : "24",
-    loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true, theme: "dark",
+    loc: null, ask: "gpt", wall: "aurora", slateSB: false, lockScreen: true, lockPreviews: true, theme: "dark",
     customWall: null, iconSize: "m", colsDelta: 0, labels: true, dockRecents: true, dock: true, badges: true, standby: true, standbyNight: true, stbPage: 0, iconStyle: "default", tint: "auto"
   }, store.get("settings", {}));
   function saveSettings() { store.set("settings", settings); }
+  if (!settings.sbV) { settings.slateSB = false; settings.sbV = 2; saveSettings(); } // the tablet's own status bar is now the default
 
   // ---------- Toast & haptics ----------
   var toastTimer;

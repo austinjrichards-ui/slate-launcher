@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
     private volatile String batteryJson = "{\"level\":-1,\"charging\":false}";
     private boolean locDone;
 
-    private boolean hideStatus = true;
+    private boolean hideStatus = false;
     private float insetTop, insetBottom;
 
     private String torchId;
@@ -139,8 +139,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         current = this;
         prefs = getSharedPreferences("slate", MODE_PRIVATE);
-        hideStatus = prefs.getBoolean("hideStatus", true) && !isDesk();
-        if (!hideStatus) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); // the theme hides it
+        hideStatus = prefs.getBoolean("hideStatus2", false) && !isDesk();
+        if (hideStatus) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); // before the first frame: no flash
         lockEnabled = prefs.getBoolean("lockScreen", true);
         applyShowWhenLocked();
 
@@ -1292,7 +1292,7 @@ public class MainActivity extends Activity {
             handler.post(new Runnable() {
                 public void run() {
                     hideStatus = hide;
-                    if (!isDesk()) prefs.edit().putBoolean("hideStatus", hide).apply(); // DeX's bar choice is temporary
+                    if (!isDesk()) prefs.edit().putBoolean("hideStatus2", hide).apply(); // DeX's bar choice is temporary
                     applySystemUi();
                 }
             });
