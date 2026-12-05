@@ -380,7 +380,7 @@
     applyWall();
     renderClockW();
   }
-  window.onSystemTheme = function () { applyTheme(); checkDesk(); scheduleLayout(); };
+  window.onSystemTheme = function () { applyTheme(); checkDesk(); };
 
   // ---------- Insets & status bar ----------
   var insets = { top: 0, bottom: 0 };
@@ -895,6 +895,9 @@
     if (!els.length) return;
     var m = parse(call("getMedia"), {}) || {}, access = !window.Android || !!call("notifAccess");
     els.forEach(function (w) {
+      var sig = [access, m.title, m.artist, m.app, m.playing, (m.art || "").length, w._w.size].join("|");
+      if (w._sig === sig) return;
+      w._sig = sig;
       if (!access) {
         w.innerHTML = '<div class="wperm"><div class="wmu-art sm">' + I("note") + '</div><span>See what\'s playing</span><button class="chip solid" data-act="allow">Allow Access</button></div>';
         bindActs(w, { allow: function () { call("control", "notifAccess", 0); } });
@@ -938,6 +941,9 @@
   };
   function renderPhotosW() {
     wEls("photos").forEach(function (w) {
+      var sig = [photoOK, photo && (photo.data || "").length, photo && photo.taken, photo && photo.empty, w._w.size].join("|");
+      if (w._sig === sig) return;
+      w._sig = sig;
       w.style.backgroundImage = "";
       if (!photoOK) {
         w.innerHTML = '<div class="wperm"><div class="wph-ic">' + I("photo") + '</div><span>Show photos from your gallery</span><button class="chip solid" data-act="allow">Allow Access</button></div>';
@@ -3125,6 +3131,7 @@
     return i;
   }
   setInterval(standbyCheck, 5000);
+  var resumeT;
   window.onPauseApp = function () { appFg = false; closeStandby(); };
 
   // ---------- Native hooks ----------
@@ -3158,8 +3165,12 @@
   };
   window.onResume = function () {
     appFg = true; lastTouch = Date.now(); focusCheck();
-    checkDesk(); loadBadges(); updateTime(); loadWeather(false); refreshControls(); checkDefault(); loadEvents(); renderMusicW();
-    if (hasWidget("photos") && (!photo || Date.now() - photoAt > 30 * 60e3)) loadPhoto(!!photo);
+    checkDesk(); updateTime(); checkDefault();
+    clearTimeout(resumeT);
+    resumeT = setTimeout(function () { // after the first frames back on the Home Screen
+      loadBadges(); applyBadges(); loadWeather(false); refreshControls(); loadEvents(); renderMusicW();
+      if (hasWidget("photos") && (!photo || Date.now() - photoAt > 30 * 60e3)) loadPhoto(!!photo);
+    }, 350);
     if ($("#nc").classList.contains("open")) renderNC();
     if (lock.shown) renderLock();
     loadRecents(); renderDockRecents();

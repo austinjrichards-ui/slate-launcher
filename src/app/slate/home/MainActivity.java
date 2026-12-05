@@ -228,6 +228,7 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        if (!prefs.getString("bootMode", "").isEmpty()) refreshBackdrop();
         js("window.onSystemTheme&&onSystemTheme()");
     }
 
@@ -333,6 +334,18 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** Puts the current wallpaper picture behind the page (and lets it show through until the page draws). */
+    private void refreshBackdrop() {
+        handler.post(new Runnable() {
+            public void run() {
+                android.graphics.drawable.Drawable d = bootDrawable();
+                if (d == null) return;
+                getWindow().setBackgroundDrawable(d);
+                web.setBackgroundColor(0x00000000);
+            }
+        });
     }
 
     private String orient() {
@@ -1396,7 +1409,8 @@ public class MainActivity extends Activity {
             try {
                 writeFile(new File(getFilesDir(), "boot-p.jpg"), android.util.Base64.decode(portrait, android.util.Base64.DEFAULT));
                 writeFile(new File(getFilesDir(), "boot-l.jpg"), android.util.Base64.decode(landscape, android.util.Base64.DEFAULT));
-                prefs.edit().putString("bootMode", "img").apply();
+                prefs.edit().putString("bootMode", "img").commit();
+                refreshBackdrop();
             } catch (Throwable ignored) { }
         }
 
@@ -1407,20 +1421,14 @@ public class MainActivity extends Activity {
                 String p = url == null ? "" : url.replaceFirst("^file://", "").replaceFirst("[?#].*$", "");
                 File f = new File(p);
                 if (!f.getCanonicalPath().startsWith(getFilesDir().getCanonicalPath() + File.separator)) return;
-                prefs.edit().putString("bootMode", "custom").putString("bootWall", f.getPath()).putBoolean("bootLight", light).apply();
+                prefs.edit().putString("bootMode", "custom").putString("bootWall", f.getPath()).putBoolean("bootLight", light).commit();
+                refreshBackdrop();
             } catch (Throwable ignored) { }
         }
 
-        /** The page has drawn: drop the start-up picture behind it. */
+        /** The page has drawn. The wallpaper picture stays behind it, so a frame the page misses is never black. */
         @JavascriptInterface
-        public void ready() {
-            handler.postDelayed(new Runnable() {
-                public void run() {
-                    web.setBackgroundColor(0xFF000000);
-                    getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0A0A0B));
-                }
-            }, 500);
-        }
+        public void ready() { }
 
         @JavascriptInterface
         public void haptic() {
