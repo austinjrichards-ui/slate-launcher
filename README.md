@@ -3,7 +3,8 @@
 A custom home screen (launcher) for Android tablets with an iPad-style layout: home pages with
 resizable widgets (clock, weather, calendar, music, photos, battery), folders, a dock, an App Library,
 jiggle-to-edit, search (apps, ChatGPT, web), a lock screen, and pull-down Notification Center and
-Control Center with a Recent Apps view, in portrait or landscape, with Dark, Light or Auto (sunset)
+Control Center with a Recent Apps view, Smart Stack widgets, search that also does maths, contacts and
+settings, Default, Dark or Tinted icons, in portrait or landscape, with Dark, Light or Auto (sunset)
 themes, your own photo as wallpaper, and adjustable icon size and grid. All artwork is original;
 app icons come from the device.
 
@@ -24,7 +25,10 @@ app icons come from the device.
 7. Recent apps (Control Center's Recent Apps button, and the end of the Dock) need Usage Access:
    Settings sheet → Permissions → Usage Access. Android shares only which apps were used and when,
    not live previews.
-8. To switch back: Settings sheet → **Default Home App** → One UI Home.
+8. Search finds contacts once you allow Contacts access (tap the prompt in Search, or Settings sheet →
+   Permissions). Type a sum such as 12*7 or 15% of 80 to get the answer.
+9. Long-press a Smart Stack → Edit Stack to choose its widgets; swipe up or down on it to flip.
+10. To switch back: Settings sheet → **Default Home App** → One UI Home.
 
 ## Build
 

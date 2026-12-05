@@ -169,6 +169,18 @@ body.editing #editBar { display: flex; }
   background: rgba(100,100,106,.92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
 .wminus::before { content: ""; width: 11px; height: 2px; border-radius: 1px; background: #fff; }
+/* Smart Stack */
+.stack {
+  position: absolute; inset: 0; border-radius: 24px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none;
+  scroll-snap-type: y mandatory; overscroll-behavior: contain; touch-action: pan-x pan-y;
+}
+.stack::-webkit-scrollbar { display: none; }
+.spage { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+body.editing .stack { overflow: hidden; touch-action: none; }
+.sdots { position: absolute; top: 50%; right: -11px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+.wslot.scrolling .sdots { opacity: 1; }
+.sdots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.35); }
+.sdots i.on { background: #fff; }
 @keyframes wjiggle { 0%, 100% { transform: rotate(-.6deg); } 50% { transform: rotate(.6deg); } }
 body.editing .wslot { animation: wjiggle .32s ease-in-out infinite; touch-action: none; }
 body.editing .wslot:nth-child(2n) { animation-delay: -.16s; }
@@ -461,6 +473,23 @@ body.land .as-row { --cw: clamp(190px, 25vw, 330px); }
 .sp-row .ri svg { width: 18px; height: 18px; }
 .sp-row .rt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-row .rt span { color: var(--muted); }
+.sp-row .rt b, .sp-calc .rt b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.sp-row .rt small, .sp-calc .rt small { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.sp-row .rt small:empty { display: none; }
+.sp-row .av {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: #fff;
+  background: linear-gradient(180deg, #a5abb8, #858a96) center / cover;
+}
+.sp-x { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex-shrink: 0; }
+.sp-x svg { width: 14px; height: 14px; }
+.sp-calc {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; border-radius: 16px; text-align: left;
+  background: rgba(60,60,66,.5); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px);
+}
+.sp-calc .ri { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex-shrink: 0; }
+.sp-calc .ri svg { width: 22px; height: 22px; }
+.sp-calc .rt { flex: 1; min-width: 0; white-space: nowrap; }
+.sp-calc .rt b { font-size: 30px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .sp-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px 4px; }
 .sp-apps .tile { --icon: 60px; }
 
@@ -525,6 +554,10 @@ button.srow:active { background: rgba(255,255,255,.06); }
   background: rgba(120,120,128,.22); color: var(--blue); font-size: 12px; font-weight: 600;
 }
 .wsw.add svg { width: 26px; height: 26px; }
+.tints { display: flex; gap: 12px; padding: 12px 16px; overflow-x: auto; scrollbar-width: none; }
+.tsw { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; outline: 2px solid transparent; outline-offset: 3px; }
+.tsw.on { outline-color: var(--blue); }
+.tsw span { font-size: 9px; font-weight: 700; color: #000; }
 
 /* Hide app names */
 body.nolabels .page .lb { display: none; }
@@ -757,6 +790,9 @@ body.light .chip.solid { background: #000; color: #fff; }
 body.light .w-music .chip, body.light .w-weather.wx .chip { background: rgba(255,255,255,.22); }
 body.light #dockBar { background: rgba(255,255,255,.38); }
 body.light .dsep { background: rgba(0,0,0,.16); }
+body.light .sdots i { background: rgba(0,0,0,.22); }
+body.light .sdots i.on { background: #000; }
+body.light .sp-calc { background: rgba(255,255,255,.6); }
 body.light .rm-ic { background: rgba(0,0,0,.08); }
 body.light #appsw { background: rgba(255,255,255,.18); }
 body.light .wsw.add { background: rgba(120,120,128,.14); }

@@ -26,6 +26,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.os.PowerManager;
 import android.provider.CalendarContract;
+import android.provider.ContactsContract;
 import java.io.InputStream;
 import android.content.Context;
 import android.content.Intent;
@@ -98,6 +99,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, String> iconCache = new HashMap<String, String>();
+    private final Map<String, String> glyphCache = new HashMap<String, String>();
     private BroadcastReceiver pkgReceiver, batReceiver, ctlReceiver, lockReceiver;
     private boolean lockEnabled = true;
     private boolean foreground;
@@ -333,6 +335,7 @@ public class MainActivity extends Activity {
         pkgReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 synchronized (iconCache) { iconCache.clear(); }
+                synchronized (glyphCache) { glyphCache.clear(); }
                 js("window.onAppsChanged&&onAppsChanged()");
             }
         };
@@ -640,10 +643,12 @@ public class MainActivity extends Activity {
             bm = r;
         }
         Bitmap tiny = Bitmap.createScaledBitmap(bm, 16, 16, true);
-        double sum = 0;
+        double sum = 0, ar = 0, ag = 0, ab = 0, aw = 0;
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
-            int c = tiny.getPixel(x, y);
-            sum += 0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255);
+            int c = tiny.getPixel(x, y), r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            double sat = (Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b))) / 255.0, w = 0.05 + sat * sat;
+            ar += r * w; ag += g * w; ab += b * w; aw += w; // favour colourful pixels for the accent
         }
         tiny.recycle();
         File dir = getFilesDir();
@@ -657,6 +662,7 @@ public class MainActivity extends Activity {
         JSONObject j = new JSONObject();
         j.put("url", Uri.fromFile(out).toString());
         j.put("lum", sum / 256 / 255);
+        j.put("accent", String.format("#%02x%02x%02x", (int) (ar / aw), (int) (ag / aw), (int) (ab / aw)));
         return j.toString();
     }
 
@@ -675,11 +681,75 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    // ---------- Contacts (search) ----------
+
+    private String firstValue(Uri uri, String col, String idCol, long id) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, new String[]{col}, idCol + "=?", new String[]{String.valueOf(id)}, null);
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
+    private String thumb(String uri) {
+        if (uri == null) return null;
+        InputStream in = null;
+        try {
+            in = getContentResolver().openInputStream(Uri.parse(uri));
+            Bitmap bm = BitmapFactory.decodeStream(in);
+            if (bm == null) return null;
+            Bitmap sm = Bitmap.createScaledBitmap(bm, 96, 96, true);
+            if (sm != bm) bm.recycle();
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            sm.compress(Bitmap.CompressFormat.JPEG, 85, bo);
+            sm.recycle();
+            return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            try { if (in != null) in.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    private String contactsJson(String q) {
+        JSONArray arr = new JSONArray();
+        if (q == null || q.trim().isEmpty() || !has("contacts")) return arr.toString();
+        Cursor c = null;
+        try {
+            Uri uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_FILTER_URI, Uri.encode(q.trim()));
+            c = getContentResolver().query(uri, new String[]{ContactsContract.Contacts._ID, ContactsContract.Contacts.LOOKUP_KEY,
+                    ContactsContract.Contacts.DISPLAY_NAME_PRIMARY, ContactsContract.Contacts.PHOTO_THUMBNAIL_URI}, null, null, null);
+            while (c != null && c.moveToNext() && arr.length() < 6) {
+                long id = c.getLong(0);
+                String name = c.getString(2);
+                if (name == null) continue;
+                JSONObject o = new JSONObject();
+                o.put("name", name);
+                o.put("uri", ContactsContract.Contacts.getLookupUri(id, c.getString(1)).toString());
+                String phone = firstValue(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.CONTACT_ID, id);
+                String mail = phone != null ? null : firstValue(ContactsContract.CommonDataKinds.Email.CONTENT_URI, ContactsContract.CommonDataKinds.Email.ADDRESS, ContactsContract.CommonDataKinds.Email.CONTACT_ID, id);
+                o.put("sub", phone != null ? phone : mail != null ? mail : "");
+                String t = thumb(c.getString(3));
+                if (t != null) o.put("photo", t);
+                arr.put(o);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return arr.toString();
+    }
+
     // ---------- Runtime permissions (calendar, photos) ----------
 
     private String permFor(String name) {
         if ("calendar".equals(name)) return Manifest.permission.READ_CALENDAR;
         if ("photos".equals(name)) return android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if ("contacts".equals(name)) return Manifest.permission.READ_CONTACTS;
         return null;
     }
 
@@ -902,6 +972,79 @@ public class MainActivity extends Activity {
             String s = out.toString();
             synchronized (iconCache) { iconCache.put(id, s); }
             return s;
+        }
+
+        /**
+         * Icon artwork without its coloured background, for Dark and Tinted icon styles: "mono" is
+         * Android 13's themed-icon layer, "fg" the adaptive foreground, "legacy" a whole old-style icon.
+         */
+        @JavascriptInterface
+        public String getGlyph(String id, String mode) {
+            String key = mode + "|" + id;
+            synchronized (glyphCache) {
+                String c = glyphCache.get(key);
+                if (c != null) return c;
+            }
+            JSONObject out = new JSONObject();
+            try {
+                PackageManager pm = getPackageManager();
+                int slash = id.indexOf('/');
+                Drawable d = slash > 0
+                        ? pm.getActivityIcon(new ComponentName(id.substring(0, slash), id.substring(slash + 1)))
+                        : pm.getApplicationIcon(id);
+                d = d.mutate();
+                Bitmap bm = null;
+                if (isAdaptive(d)) {
+                    Drawable g = null;
+                    if ("mono".equals(mode) && android.os.Build.VERSION.SDK_INT >= 33) g = layer(d, "getMonochrome");
+                    if (g != null) out.put("kind", "mono");
+                    else { g = layer(d, "getForeground"); out.put("kind", "fg"); }
+                    if (g != null) {
+                        int sz = 216, v = 144, inset = (sz - v) / 2;
+                        Bitmap full = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+                        Canvas cv = new Canvas(full);
+                        g.setBounds(0, 0, sz, sz);
+                        g.draw(cv);
+                        bm = Bitmap.createBitmap(full, inset, inset, v, v);
+                        full.recycle();
+                    }
+                }
+                if (bm == null) {
+                    bm = render(d, 144);
+                    out.put("kind", "legacy");
+                }
+                out.put("icon", png(bm));
+                bm.recycle();
+            } catch (Throwable ignored) { }
+            String s = out.toString();
+            synchronized (glyphCache) { glyphCache.put(key, s); }
+            return s;
+        }
+
+        @JavascriptInterface
+        public String searchContacts(String q) { return contactsJson(q); }
+
+        @JavascriptInterface
+        public void openContact(final String uri) {
+            if (uri == null || !uri.startsWith("content://com.android.contacts/")) return;
+            handler.post(new Runnable() {
+                public void run() { start(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)), "No contacts app found"); }
+            });
+        }
+
+        @JavascriptInterface
+        public void copyText(String text) {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null && text != null) cm.setPrimaryClip(ClipData.newPlainText("Result", text));
+        }
+
+        /** Opens an Android settings page by its intent action (android.settings.*). */
+        @JavascriptInterface
+        public void openSettingsAction(final String action) {
+            if (action == null || !(action.startsWith("android.settings.") || action.equals(Intent.ACTION_POWER_USAGE_SUMMARY))) return;
+            handler.post(new Runnable() {
+                public void run() { openSettingsPage(action, null); }
+            });
         }
 
         @JavascriptInterface
