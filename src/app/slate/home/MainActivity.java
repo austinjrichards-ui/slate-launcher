@@ -2,6 +2,7 @@ package app.slate.home;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -11,6 +12,13 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.database.Cursor;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.os.PowerManager;
+import android.provider.CalendarContract;
+import java.io.InputStream;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -71,6 +79,7 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int REQ_LOC = 7;
+    private static final int REQ_PERM = 8;
     private static final String CHATGPT = "com.openai.chatgpt";
 
     static volatile MainActivity current;
@@ -79,7 +88,10 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, String> iconCache = new HashMap<String, String>();
-    private BroadcastReceiver pkgReceiver, batReceiver, ctlReceiver;
+    private BroadcastReceiver pkgReceiver, batReceiver, ctlReceiver, lockReceiver;
+    private boolean lockEnabled = true;
+    private boolean foreground;
+    private String pendingPerm;
     private volatile String batteryJson = "{\"level\":-1,\"charging\":false}";
     private boolean locDone;
 
@@ -110,6 +122,8 @@ public class MainActivity extends Activity {
         current = this;
         prefs = getSharedPreferences("slate", MODE_PRIVATE);
         hideStatus = prefs.getBoolean("hideStatus", true);
+        lockEnabled = prefs.getBoolean("lockScreen", true);
+        applyShowWhenLocked();
 
         Window w = getWindow();
         w.setStatusBarColor(0x00000000);
@@ -159,9 +173,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
         applySystemUi();
         setupMedia();
         js("window.onResume&&onResume()");
+        reportLock();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Paused because the screen went off: Slate is still the app on top.
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isInteractive()) foreground = false;
     }
 
     @Override
@@ -184,7 +208,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (current == this) current = null;
-        for (BroadcastReceiver r : new BroadcastReceiver[] { pkgReceiver, batReceiver, ctlReceiver }) {
+        for (BroadcastReceiver r : new BroadcastReceiver[] { pkgReceiver, batReceiver, ctlReceiver, lockReceiver }) {
             try { unregisterReceiver(r); } catch (Exception ignored) { }
         }
         try { if (msm != null && sessListener != null) msm.removeOnActiveSessionsChangedListener(sessListener); } catch (Exception ignored) { }
@@ -316,6 +340,20 @@ public class MainActivity extends Activity {
         cf.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
         cf.addAction("android.media.VOLUME_CHANGED_ACTION");
         registerReceiver(ctlReceiver, cf);
+
+        lockReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                String a = i.getAction();
+                if (Intent.ACTION_SCREEN_OFF.equals(a)) {
+                    if (lockEnabled && foreground) js("window.onLockState&&onLockState(true)");
+                } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
+                    js("window.onLockState&&onLockState(false)");
+                }
+            }
+        };
+        IntentFilter lf = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        lf.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(lockReceiver, lf);
     }
 
     private void onBatteryIntent(Intent i) {
@@ -453,10 +491,118 @@ public class MainActivity extends Activity {
         start(app, "Can't open ChatGPT");
     }
 
+    // ---------- Lock screen ----------
+
+    @SuppressWarnings("deprecation")
+    private void applyShowWhenLocked() {
+        boolean on = lockEnabled;
+        try { // Android 8.1+
+            Activity.class.getMethod("setShowWhenLocked", boolean.class).invoke(this, on);
+        } catch (Throwable t) {
+            if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+            else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        }
+    }
+
+    private KeyguardManager keyguard() { return (KeyguardManager) getSystemService(KEYGUARD_SERVICE); }
+
+    private void reportLock() {
+        KeyguardManager k = keyguard();
+        if (k != null && lockEnabled) js("window.onLockState&&onLockState(" + k.isKeyguardLocked() + ")");
+    }
+
+    @SuppressWarnings("deprecation")
+    private String doUnlock() {
+        KeyguardManager k = keyguard();
+        if (k == null || !k.isKeyguardLocked()) return "open";
+        boolean secure = k.isKeyguardSecure();
+        try { // Android 8+: asks for PIN / biometrics if needed, or just dismisses a swipe lock
+            Class<?> cb = Class.forName("android.app.KeyguardManager$KeyguardDismissCallback");
+            KeyguardManager.class.getMethod("requestDismissKeyguard", Activity.class, cb).invoke(k, this, null);
+        } catch (Throwable t) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+        }
+        return secure ? "secure" : "dismissing";
+    }
+
+    // ---------- Runtime permissions (calendar, photos) ----------
+
+    private String permFor(String name) {
+        if ("calendar".equals(name)) return Manifest.permission.READ_CALENDAR;
+        if ("photos".equals(name)) return android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return null;
+    }
+
+    private boolean has(String name) {
+        String p = permFor(name);
+        return p != null && checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // ---------- Photos ----------
+
+    private String photoJson(int index, int maxPx) throws Exception {
+        ContentResolver cr = getContentResolver();
+        Uri base = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        Cursor c = cr.query(base, new String[] { MediaStore.Images.Media._ID, MediaStore.Images.Media.ORIENTATION, MediaStore.Images.Media.DATE_TAKEN },
+                null, null, MediaStore.Images.Media.DATE_ADDED + " DESC");
+        if (c == null) return "{}";
+        try {
+            int count = Math.min(c.getCount(), 300);
+            if (count == 0) return "{\"count\":0}";
+            int pos = ((index % count) + count) % count;
+            c.moveToPosition(pos);
+            Uri uri = ContentUris.withAppendedId(base, c.getLong(0));
+            int rot = c.isNull(1) ? 0 : c.getInt(1);
+            long taken = c.isNull(2) ? 0 : c.getLong(2);
+
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            InputStream in = cr.openInputStream(uri);
+            BitmapFactory.decodeStream(in, null, o);
+            if (in != null) in.close();
+            int sample = 1;
+            while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= maxPx) sample *= 2;
+            o = new BitmapFactory.Options();
+            o.inSampleSize = sample;
+            in = cr.openInputStream(uri);
+            Bitmap bm = BitmapFactory.decodeStream(in, null, o);
+            if (in != null) in.close();
+            if (bm == null) return "{\"count\":" + count + "}";
+            float scale = Math.min(1f, (float) maxPx / Math.min(bm.getWidth(), bm.getHeight()));
+            if (rot != 0 || scale < 1f) {
+                Matrix m = new Matrix();
+                m.postScale(scale, scale);
+                m.postRotate(rot);
+                Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+                if (r != bm) bm.recycle();
+                bm = r;
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bm.compress(Bitmap.CompressFormat.JPEG, 84, out);
+            bm.recycle();
+            JSONObject j = new JSONObject();
+            j.put("count", count);
+            j.put("index", pos);
+            j.put("uri", uri.toString());
+            j.put("taken", taken);
+            j.put("data", "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+            return j.toString();
+        } finally {
+            c.close();
+        }
+    }
+
     // ---------- Location ----------
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == REQ_PERM) {
+            String name = pendingPerm;
+            pendingPerm = null;
+            boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+            if (name != null) js("window.onPermission&&onPermission(" + JSONObject.quote(name) + "," + ok + ")");
+            return;
+        }
         if (code != REQ_LOC) return;
         if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) fetchLocation();
         else locError("Location permission denied");
@@ -850,6 +996,147 @@ public class MainActivity extends Activity {
 
         // Control Center
 
+        // ----- Lock screen -----
+
+        @JavascriptInterface
+        public String lockInfo() {
+            KeyguardManager k = keyguard();
+            return "{\"locked\":" + (k != null && k.isKeyguardLocked()) + ",\"secure\":" + (k != null && k.isKeyguardSecure())
+                    + ",\"enabled\":" + lockEnabled + "}";
+        }
+
+        @JavascriptInterface
+        public String unlock() {
+            final String[] out = { "open" };
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            handler.post(new Runnable() {
+                public void run() { try { out[0] = doUnlock(); } finally { done.countDown(); } }
+            });
+            try { done.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+            return out[0];
+        }
+
+        @JavascriptInterface
+        public void setLockScreen(final boolean on) {
+            prefs.edit().putBoolean("lockScreen", on).apply();
+            handler.post(new Runnable() { public void run() { lockEnabled = on; applyShowWhenLocked(); } });
+        }
+
+        // ----- Permissions -----
+
+        @JavascriptInterface
+        public boolean hasPermission(String name) { return has(name); }
+
+        @JavascriptInterface
+        public void requestPermission(final String name) {
+            handler.post(new Runnable() {
+                public void run() {
+                    String p = permFor(name);
+                    if (p == null) return;
+                    if (has(name)) { js("window.onPermission&&onPermission(" + JSONObject.quote(name) + ",true)"); return; }
+                    if (prefs.getBoolean("asked_" + name, false) && !shouldShowRequestPermissionRationale(p)) {
+                        toast("Turn on the permission in App info → Permissions");
+                        openSettingsPage(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                        return;
+                    }
+                    prefs.edit().putBoolean("asked_" + name, true).apply();
+                    pendingPerm = name;
+                    requestPermissions(new String[] { p }, REQ_PERM);
+                }
+            });
+        }
+
+        // ----- Calendar -----
+
+        @JavascriptInterface
+        public String getEvents(int days) {
+            JSONArray arr = new JSONArray();
+            if (!has("calendar")) return arr.toString();
+            long now = System.currentTimeMillis();
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
+            cal.set(java.util.Calendar.MINUTE, 0);
+            cal.set(java.util.Calendar.SECOND, 0);
+            long start = cal.getTimeInMillis();
+            long end = start + Math.max(1, Math.min(days, 60)) * 86400000L;
+            Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
+            ContentUris.appendId(b, start);
+            ContentUris.appendId(b, end);
+            Cursor c = null;
+            try {
+                c = getContentResolver().query(b.build(), new String[] {
+                        CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
+                        CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.DISPLAY_COLOR, CalendarContract.Instances.EVENT_LOCATION,
+                        CalendarContract.Instances.EVENT_ID },
+                        CalendarContract.Instances.VISIBLE + "=1", null, CalendarContract.Instances.BEGIN + " ASC");
+                while (c != null && c.moveToNext() && arr.length() < 40) {
+                    boolean allDay = c.getInt(3) == 1;
+                    long bg = c.getLong(1), en = c.getLong(2);
+                    if (allDay) { // all-day events are stored in UTC
+                        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+                        bg -= tz.getOffset(bg); en -= tz.getOffset(en);
+                    }
+                    if (en <= now && !allDay) continue;
+                    if (allDay && en <= start) continue;
+                    JSONObject o = new JSONObject();
+                    o.put("title", c.isNull(0) ? "" : c.getString(0));
+                    o.put("begin", bg);
+                    o.put("end", en);
+                    o.put("allDay", allDay);
+                    o.put("color", String.format(Locale.US, "#%06X", c.getInt(4) & 0xFFFFFF));
+                    o.put("location", c.isNull(5) ? "" : c.getString(5));
+                    o.put("id", c.getLong(6));
+                    arr.put(o);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.close();
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public void openCalendar(final double when, final double eventId) {
+            handler.post(new Runnable() {
+                public void run() {
+                    Intent i;
+                    if (eventId > 0) i = new Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, (long) eventId));
+                    else {
+                        Uri.Builder u = CalendarContract.CONTENT_URI.buildUpon().appendPath("time");
+                        ContentUris.appendId(u, when > 0 ? (long) when : System.currentTimeMillis());
+                        i = new Intent(Intent.ACTION_VIEW, u.build());
+                    }
+                    start(i, "No calendar app found");
+                }
+            });
+        }
+
+        // ----- Photos -----
+
+        @JavascriptInterface
+        public void loadPhoto(final int index, final int maxPx) {
+            if (!has("photos")) { js("window.onPhoto&&onPhoto({})"); return; }
+            new Thread(new Runnable() {
+                public void run() {
+                    String j;
+                    try { j = photoJson(index, Math.max(200, Math.min(maxPx, 1600))); } catch (Throwable t) { j = "{}"; }
+                    js("window.onPhoto&&onPhoto(" + j + ")");
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void openPhoto(final String uri) {
+            handler.post(new Runnable() {
+                public void run() {
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(Uri.parse(uri), "image/*");
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    start(i, "No gallery app found");
+                }
+            });
+        }
+
         @JavascriptInterface
         public String getControls() {
             JSONObject o = new JSONObject();
@@ -949,9 +1236,13 @@ public class MainActivity extends Activity {
                     if (!start(new Intent("android.intent.action.SHOW_TIMERS"), null)
                             && !start(new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS), null)) toast("No clock app found");
                     break;
-                case "camera":
-                    start(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "No camera app found");
+                case "camera": {
+                    KeyguardManager k = keyguard();
+                    boolean locked = k != null && k.isKeyguardLocked();
+                    if (!locked || !start(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE), null))
+                        start(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "No camera app found");
                     break;
+                }
                 case "calculator":
                     if (!start(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR), null)) {
                         PackageManager pm = getPackageManager();

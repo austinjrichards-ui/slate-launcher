@@ -1,8 +1,9 @@
 # Slate
 
 A custom home screen (launcher) for Android tablets with an iPad-style layout: home pages with
-widgets, a dock, an App Library, jiggle-to-edit, search (apps, ChatGPT, web), and pull-down
-Notification Center and Control Center. All artwork is original; app icons come from the device.
+resizable widgets (clock, weather, calendar, music, photos, battery), folders, a dock, an App Library,
+jiggle-to-edit, search (apps, ChatGPT, web), a lock screen, and pull-down Notification Center and
+Control Center. All artwork is original; app icons come from the device.
 
 ![Preview](preview.png)
 
@@ -11,10 +12,13 @@ Notification Center and Control Center. All artwork is original; app icons come 
 1. Copy `Slate.apk` to the tablet and open it. Allow "Install unknown apps" when asked.
 2. Open Slate and tap **Set**, then pick Slate. It now opens on every start.
 3. Pull down from the top left for Notification Center, top right for Control Center,
-   anywhere else for search. Long-press an icon to edit.
+   anywhere else for search. Long-press an icon or widget to edit; drag one app onto another to
+   make a folder; tap **+** while editing to add a widget.
 4. For notifications and music controls, allow notification access (Settings sheet).
    If the switch is greyed out: App info → ⋮ → **Allow restricted settings**, then retry.
-5. To switch back: Settings sheet → **Default Home App** → One UI Home.
+5. The lock screen shows when you wake the tablet from the Home Screen. Your PIN, fingerprint or
+   face unlock still applies; turn it off in Settings → Lock Screen.
+6. To switch back: Settings sheet → **Default Home App** → One UI Home.
 
 ## Build
 

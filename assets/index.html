@@ -18,11 +18,7 @@
   <div id="pager">
     <section class="page" id="page1">
       <div class="banner" id="banner">Make Slate your home screen<button id="btnMakeHome">Set</button></div>
-      <div class="widgets" id="widgets">
-        <div class="widget wsm w-clock" id="wClock"></div>
-        <div class="widget wmd w-weather" id="wWeather"></div>
-        <div class="widget wsm w-battery" id="wBattery"></div>
-      </div>
+      <div class="widgets" id="widgets"></div>
       <div class="grid home" id="grid1"></div>
     </section>
     <section class="page lib-page" id="libPage">
@@ -40,6 +36,11 @@
 </div>
 
 <div id="editBar"><button class="ebtn" id="editAdd" aria-label="Add"></button><button class="ebtn done" id="editDone">Done</button></div>
+
+<div id="folder" class="overlay">
+  <input class="fd-name" id="fdName" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Folder name">
+  <div class="fd-panel" id="fdPanel"><div class="grid fgrid" id="fdGrid"></div></div>
+</div>
 
 <div id="nc" class="overlay">
   <div class="nc-scroll" id="ncScroll">
@@ -68,6 +69,24 @@
 <div id="ctx" class="overlay"></div>
 
 <div id="sheetWrap" class="overlay"><div class="sheet" id="sheet"></div></div>
+
+<div id="lock" class="overlay">
+  <div class="lk-wall" id="lkWall"></div>
+  <div class="lk-inner" id="lkInner">
+    <div class="lk-top">
+      <div class="lk-pad" id="lkPad"></div>
+      <div class="lk-date" id="lkDate"></div>
+      <div class="lk-time" id="lkTime"></div>
+    </div>
+    <div class="lk-scroll" id="lkScroll"><div class="nc-col"><div id="lkMedia"></div><div id="lkList"></div></div></div>
+  </div>
+  <div class="lk-bottom">
+    <button class="lk-btn" id="lkTorch" aria-label="Flashlight"></button>
+    <div class="lk-hint" id="lkHint"></div>
+    <button class="lk-btn" id="lkCam" aria-label="Camera"></button>
+  </div>
+  <div class="nc-handle lk-bar"></div>
+</div>
 
 <div id="toast"></div>
 <script src="app.js"></script>

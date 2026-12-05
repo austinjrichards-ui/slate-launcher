@@ -48,7 +48,18 @@
     bolt: '<path fill="currentColor" d="M13.6 2.4L5 13.6h6.1l-1.5 8 8.6-11.2h-6.1z"/>',
     tablet: '<rect fill="none" stroke-width="1.8" x="4.5" y="2.8" width="15" height="18.4" rx="2.8"/><path fill="none" stroke-width="1.8" stroke-linecap="round" d="M10.4 18h3.2"/>',
     note: '<path fill="currentColor" d="M9 18.2V6.4l11-2.4v11.4"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="M9 18.2V6.4l11-2.4v11.4"/><circle fill="currentColor" cx="6.6" cy="18.2" r="2.6"/><circle fill="currentColor" cx="17.6" cy="15.4" r="2.6"/>',
-    bell: '<path fill="none" stroke-width="1.8" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5zM10 20.5a2 2 0 0 0 4 0"/>'
+    bell: '<path fill="none" stroke-width="1.8" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5zM10 20.5a2 2 0 0 0 4 0"/>',
+    lock: '<rect fill="currentColor" x="5" y="10.5" width="14" height="11" rx="2.6"/><path fill="none" stroke-width="2.2" d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9"/>',
+    unlock: '<rect fill="currentColor" x="5" y="10.5" width="14" height="11" rx="2.6"/><path fill="none" stroke-width="2.2" stroke-linecap="round" d="M8 10.5V7.6a4 4 0 0 1 7.7-1.5"/>',
+    pencil: '<path fill="none" stroke-width="1.8" stroke-linejoin="round" d="M4.5 19.5l1-4.2L15.8 5a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.7 18.5z"/>',
+    widget: '<g fill="currentColor"><rect x="3.5" y="3.5" width="17" height="7.5" rx="2.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="2.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2.2"/></g>',
+    cal: '<rect fill="none" stroke-width="1.8" x="3.8" y="5" width="16.4" height="15.5" rx="2.8"/><path fill="none" stroke-width="1.8" stroke-linecap="round" d="M3.8 9.8h16.4M8 3v4M16 3v4"/>',
+    photo: '<rect fill="none" stroke-width="1.8" x="3.5" y="4.5" width="17" height="15" rx="2.8"/><path fill="currentColor" d="M4.5 17.5l4.6-4.6 3.4 3.4 2.4-2.4 4.6 4.6z"/><circle fill="currentColor" cx="15.5" cy="9" r="1.6"/>',
+    clock: '<circle fill="none" stroke-width="1.8" cx="12" cy="12" r="8.6"/><path fill="none" stroke-width="1.9" stroke-linecap="round" d="M12 7.2V12l3.2 2"/>',
+    cloud: '<path fill="currentColor" d="M7 18h9.5a4 4 0 0 0 .4-7.98A5.5 5.5 0 0 0 6.6 10 4 4 0 0 0 7 18z"/>',
+    szs: '<rect fill="none" stroke-width="1.9" x="7" y="7" width="10" height="10" rx="2.6"/>',
+    szm: '<rect fill="none" stroke-width="1.9" x="3" y="7" width="18" height="10" rx="2.6"/>',
+    szl: '<rect fill="none" stroke-width="1.9" x="3.5" y="3.5" width="17" height="17" rx="3"/>'
   };
   function I(name) { return '<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="0">' + (P[name] || "") + "</svg>"; }
 
@@ -138,6 +149,29 @@
       clearNotifications: function () { notes = []; later("onNotifications"); },
       getMedia: function () { return JSON.stringify(media); },
       mediaAction: function (a) { if (a === "toggle") media.playing = !media.playing; later("onMedia"); },
+      lockInfo: function () { return '{"locked":false,"secure":false,"enabled":true}'; },
+      unlock: function () { return "open"; },
+      setLockScreen: function () {},
+      hasPermission: function () { return true; },
+      requestPermission: function (n) { setTimeout(function () { window.onPermission(n, true); }, 30); },
+      getEvents: function () {
+        var d0 = new Date(); d0.setHours(0, 0, 0, 0); d0 = d0.getTime();
+        var H = 3600e3, D = 864e5;
+        return JSON.stringify([
+          { id: 1, title: "Team sync", begin: d0 + 20.5 * H, end: d0 + 21.5 * H, allDay: false, color: "#ff453a", location: "Living room" },
+          { id: 2, title: "Dinner with Sam", begin: d0 + D + 18.5 * H, end: d0 + D + 20 * H, allDay: false, color: "#30d158", location: "" },
+          { id: 3, title: "Dentist", begin: d0 + 2 * D + 9.5 * H, end: d0 + 2 * D + 10.5 * H, allDay: false, color: "#0a84ff", location: "" },
+          { id: 4, title: "Holiday market", begin: d0 + 4 * D, end: d0 + 5 * D, allDay: true, color: "#ff9f0a", location: "" }
+        ]);
+      },
+      openCalendar: function () { toast("Open calendar"); },
+      loadPhoto: function (i) {
+        var hues = [[24, 210], [330, 260], [190, 140], [40, 300]], h = hues[Math.floor(i / 7) % hues.length];
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(' + h[1] + ',60%,38%)"/><stop offset="1" stop-color="hsl(' + h[0] + ',85%,68%)"/></linearGradient></defs>' +
+          '<rect width="400" height="400" fill="url(#s)"/><circle cx="280" cy="170" r="46" fill="hsl(' + h[0] + ',100%,86%)"/><path d="M0 280l90-80 70 50 90-100 150 130v120H0z" fill="hsl(' + h[1] + ',35%,22%)"/><path d="M0 330l120-60 110 50 80-40 90 40v80H0z" fill="hsl(' + h[1] + ',40%,14%)"/></svg>';
+        setTimeout(function () { window.onPhoto({ count: 24, index: i % 24, uri: "mock", taken: Date.now() - 40 * 864e5, data: "data:image/svg+xml," + encodeURIComponent(svg) }); }, 30);
+      },
+      openPhoto: function () { toast("Open photo"); },
       getControls: function () { return JSON.stringify(ctl); },
       control: function (n, v) {
         if (n === "brightness" || n === "volume") ctl[n] = v;
@@ -160,7 +194,7 @@
   var settings = Object.assign({
     unit: /^en-(US|LR)|^my/i.test(lang) ? "F" : "C",
     clock: /^en-(US|CA|AU|NZ|PH|IN)/i.test(lang) ? "12" : "24",
-    loc: null, ask: "gpt", wall: "aurora", slateSB: true
+    loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true
   }, store.get("settings", {}));
   function saveSettings() { store.set("settings", settings); }
 
@@ -203,7 +237,13 @@
   }
 
   var controls = {};
-  function refreshControls() { controls = parse(call("getControls"), {}) || {}; renderStatusIcons(); if (ccOpen()) renderCC(); }
+  function refreshControls() {
+    controls = parse(call("getControls"), {}) || {};
+    renderStatusIcons();
+    if (ccOpen()) renderCC();
+    var lt = $("#lkTorch");
+    if (lt) lt.classList.toggle("on", !!controls.torch);
+  }
   function renderStatusIcons() {
     var w = $("#sbWifi");
     if (controls.wifi && controls.wifiLevel >= 0) {
@@ -229,14 +269,17 @@
     var h = d.getHours(), m = d.getMinutes(), mm = (m < 10 ? "0" : "") + m;
     return settings.clock === "12" ? ((h % 12) || 12) + ":" + mm : (h < 10 ? "0" : "") + h + ":" + mm;
   }
+  var lastDay = new Date().getDate();
   function updateTime() {
     var d = new Date(), t = hm(d);
     $("#sbTime").textContent = t;
     $("#sbDate").textContent = shortDate.format(d).replace(/,/g, "");
     $("#ncTime").textContent = t;
     $("#ncDate").textContent = longDate.format(d);
-    $("#wClock").innerHTML = '<div class="wc-day">' + esc(dayFmt.format(d)) + '</div><div class="wc-time">' + t +
-      '</div><div class="wc-date">' + esc(mdDate.format(d)) + "</div>";
+    $("#lkTime").textContent = t;
+    $("#lkDate").innerHTML = "<span>" + esc(longDate.format(d)) + "</span>" + lockWeather();
+    renderClockW(d);
+    if (d.getDate() !== lastDay) { lastDay = d.getDate(); loadEvents(); renderCalendarW(); }
   }
   function tick() { updateTime(); setTimeout(tick, 1000 - (Date.now() % 1000) + 5); }
 
@@ -250,11 +293,7 @@
     bat.querySelector("i").style.width = Math.max(8, lvl) + "%";
     bat.classList.toggle("charging", !!battery.charging);
     bat.classList.toggle("low", low);
-    var C = 2 * Math.PI * 42;
-    $("#wBattery").innerHTML = '<div class="ring"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/>' +
-      '<circle class="bar" cx="50" cy="50" r="42" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + C +
-      '" stroke-dashoffset="' + C * (1 - lvl / 100) + '" style="stroke:' + (low ? "var(--red)" : "var(--green)") + '"/></svg>' +
-      '<div class="mid">' + I(battery.charging ? "bolt" : "tablet") + '</div></div><div class="wb-pct">' + (ok ? lvl + "%" : "--") + "</div>";
+    renderBatteryW();
   };
 
   // ---------- Weather ----------
@@ -290,36 +329,70 @@
     return "linear-gradient(180deg, #3b4a5f, #5d6d83)";
   }
   function wxKey() { return settings.loc ? settings.loc.lat + "," + settings.loc.lon + "," + settings.unit : ""; }
-  function renderWeatherEmpty(msg) {
-    var w = $("#wWeather");
-    w.style.background = "";
-    w.innerHTML = '<div class="ww-empty"><b>Weather</b><span>' + esc(msg || "Add your location to see the forecast.") + '</span>' +
-      '<div class="row"><button class="chip solid" id="wxLoc">Use My Location</button><button class="chip" id="wxCity">Search City</button></div></div>';
-    tapOnly($("#wxLoc"), requestLocation);
-    tapOnly($("#wxCity"), function () { openSheet("weather"); });
-  }
+  var wxData = null, wxMsg = "";
+  var wkShort = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+  function renderWeatherEmpty(msg) { wxData = null; wxMsg = msg || ""; renderWeatherW(); }
   function renderWeather(d) {
     if (!d || !d.current || !d.daily || !d.hourly) return renderWeatherEmpty("Weather unavailable right now.");
-    var c = d.current, deg = "°", w = $("#wWeather");
-    w.style.background = wxBg(c.weather_code, c.is_day);
-    var html = '<div class="ww-top"><div><div class="ww-loc">' + esc(settings.loc.name || "My Location") + I("arrow") + '</div>' +
-      '<div class="ww-temp">' + Math.round(c.temperature_2m) + deg + '</div></div><div class="ww-right"><div class="ww-ic">' + wxIcon(c.weather_code, c.is_day) +
-      '</div><div class="ww-cond">' + wxText(c.weather_code) + '</div><div class="ww-hl">H:' + Math.round(d.daily.temperature_2m_max[0]) + deg +
-      " L:" + Math.round(d.daily.temperature_2m_min[0]) + deg + '</div></div></div><div class="ww-hours">';
-    var h = d.hourly, start = h.time.indexOf(String(c.time).slice(0, 13) + ":00");
+    wxData = d; wxMsg = "";
+    renderWeatherW();
+    updateTime();
+  }
+  function lockWeather() {
+    if (!wxData || !wxData.current) return "";
+    var c = wxData.current;
+    return '<span class="wx">' + wxIcon(c.weather_code, c.is_day) + Math.round(c.temperature_2m) + "°</span>";
+  }
+  function hoursHTML(d) {
+    var c = d.current, h = d.hourly, html = '<div class="ww-hours">', start = h.time.indexOf(String(c.time).slice(0, 13) + ":00");
     if (start < 0) start = 0;
     for (var i = 0; i < 6 && start + i < h.time.length; i++) {
       var hr = +h.time[start + i].slice(11, 13);
       var label = i === 0 ? "Now" : settings.clock === "12" ? ((hr % 12) || 12) + (hr < 12 ? "AM" : "PM") : (hr < 10 ? "0" : "") + hr;
       html += '<div class="ww-h"><span class="t">' + label + '</span><span class="i">' + wxIcon(h.weather_code[start + i], h.is_day[start + i]) +
-        "</span><span>" + Math.round(i === 0 ? c.temperature_2m : h.temperature_2m[start + i]) + deg + "</span></div>";
+        "</span><span>" + Math.round(i === 0 ? c.temperature_2m : h.temperature_2m[start + i]) + "°</span></div>";
     }
-    w.innerHTML = html + "</div>";
+    return html + "</div>";
+  }
+  function daysHTML(d) {
+    var dl = d.daily;
+    if (!dl.time || !dl.weather_code) return "";
+    var n = Math.min(6, dl.time.length);
+    var lo = Math.min.apply(null, dl.temperature_2m_min.slice(0, n)), hi = Math.max.apply(null, dl.temperature_2m_max.slice(0, n)), span = Math.max(1, hi - lo);
+    var html = '<div class="ww-days">';
+    for (var i = 0; i < n; i++) {
+      var mn = dl.temperature_2m_min[i], mx = dl.temperature_2m_max[i];
+      html += '<div class="ww-d"><span class="dn">' + (i === 0 ? "Today" : wkShort.format(new Date(dl.time[i] + "T12:00"))) + '</span><span class="i">' + wxIcon(dl.weather_code[i], 1) +
+        '</span><span class="lo">' + Math.round(mn) + '°</span><span class="bar"><i style="left:' + ((mn - lo) / span * 100).toFixed(1) + "%;right:" + ((hi - mx) / span * 100).toFixed(1) +
+        '%"></i></span><span>' + Math.round(mx) + "°</span></div>";
+    }
+    return html + "</div>";
+  }
+  function renderWeatherW() {
+    wEls("weather").forEach(function (w) {
+      var size = w._w.size;
+      if (!wxData) {
+        w.style.background = "";
+        w.innerHTML = '<div class="ww-empty"><b>Weather</b><span>' + esc(wxMsg || (size === "s" ? "Add your location." : "Add your location to see the forecast.")) + '</span><div class="row">' +
+          '<button class="chip solid" data-act="loc">' + (size === "s" ? "Locate" : "Use My Location") + "</button>" +
+          (size === "s" ? "" : '<button class="chip" data-act="city">Search City</button>') + "</div></div>";
+        bindActs(w, { loc: requestLocation, city: function () { openSheet("weather"); } });
+        return;
+      }
+      var d = wxData, c = d.current, deg = "°";
+      w.style.background = wxBg(c.weather_code, c.is_day);
+      var loc = '<div class="ww-loc">' + esc(settings.loc ? settings.loc.name : "My Location") + I("arrow") + "</div>";
+      var temp = '<div class="ww-temp">' + Math.round(c.temperature_2m) + deg + "</div>";
+      var hl = '<div class="ww-hl">H:' + Math.round(d.daily.temperature_2m_max[0]) + deg + " L:" + Math.round(d.daily.temperature_2m_min[0]) + deg + "</div>";
+      var cond = '<div class="ww-ic">' + wxIcon(c.weather_code, c.is_day) + '</div><div class="ww-cond">' + wxText(c.weather_code) + "</div>";
+      if (size === "s") { w.innerHTML = "<div>" + loc + temp + '</div><div class="ww-bot">' + cond + hl + "</div>"; return; }
+      w.innerHTML = '<div class="ww-top"><div>' + loc + temp + '</div><div class="ww-right">' + cond + hl + "</div></div>" + hoursHTML(d) + (size === "l" ? daysHTML(d) : "");
+    });
   }
   var wxLoading = false;
   function loadWeather(force) {
     if (!settings.loc) return renderWeatherEmpty();
-    var cached = store.get("wx2", null), fresh = cached && cached.key === wxKey();
+    var cached = store.get("wx3", null), fresh = cached && cached.key === wxKey();
     if (fresh) renderWeather(cached.data);
     if (!force && fresh && Date.now() - cached.at < 20 * 60e3) return;
     if (wxLoading) return;
@@ -327,9 +400,9 @@
     var u = settings.unit === "F" ? "&temperature_unit=fahrenheit" : "";
     fetch("https://api.open-meteo.com/v1/forecast?latitude=" + settings.loc.lat + "&longitude=" + settings.loc.lon +
       "&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day" +
-      "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2" + u)
+      "&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=6" + u)
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
-      .then(function (d) { store.set("wx2", { key: wxKey(), at: Date.now(), data: d }); renderWeather(d); })
+      .then(function (d) { store.set("wx3", { key: wxKey(), at: Date.now(), data: d }); renderWeather(d); })
       .catch(function () { if (!fresh) renderWeatherEmpty("Can't reach the weather service right now."); })
       .then(function () { wxLoading = false; });
   }
@@ -337,10 +410,297 @@
   window.onNativeLocation = function (lat, lon, name) {
     settings.loc = { lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000, name: name || "My Location" };
     saveSettings(); loadWeather(true);
-    if (sheetOpen()) renderSheet();
+    if (sheetOpen() && sheetMode === "settings") renderSheet();
     toast("Location set" + (name ? ": " + name : ""));
   };
   window.onNativeLocationError = function (msg) { toast(msg || "Couldn't get your location"); };
+
+  // ---------- Widgets ----------
+  var WTYPES = {
+    clock: { name: "Clock", icon: "clock", sizes: ["s", "m"], desc: "Time and date" },
+    weather: { name: "Weather", icon: "cloud", sizes: ["s", "m", "l"], desc: "Conditions and forecast" },
+    calendar: { name: "Calendar", icon: "cal", sizes: ["s", "m", "l"], desc: "Today and upcoming events" },
+    music: { name: "Music", icon: "note", sizes: ["s", "m"], desc: "What's playing, with controls" },
+    photos: { name: "Photos", icon: "photo", sizes: ["s", "m", "l"], desc: "Photos from your gallery" },
+    battery: { name: "Battery", icon: "bolt", sizes: ["s", "m"], desc: "Battery level" }
+  };
+  var WCOLORS = { clock: "#3a3a3c", weather: "#2d76d6", calendar: "#ff453a", music: "#ff2d55", photos: "#ff9f0a", battery: "#30d158" };
+  var SIZE_NAMES = { s: "Small", m: "Medium", l: "Large" }, CELLS = { s: 1, m: 2, l: 4 }, MAX_CELLS = 8;
+  function defaultWidgets() { return [{ type: "clock", size: "s" }, { type: "weather", size: "m" }, { type: "battery", size: "s" }]; }
+  function widgetCells() { return layout.widgets.reduce(function (n, w) { return n + CELLS[w.size]; }, 0); }
+  function hasWidget(type) { return !!layout && layout.widgets.some(function (w) { return w.type === type; }); }
+  function wEls(type) { return $$("#widgets .w-" + type); }
+  function bindActs(root, map) {
+    $$("[data-act]", root).forEach(function (b) {
+      b.addEventListener("click", function (e) { e.stopPropagation(); if (!editing && map[b.dataset.act]) map[b.dataset.act](); });
+    });
+  }
+  function safeImg(v) { return typeof v === "string" && /^data:image\/(jpeg|png|webp|svg\+xml)[;,][^"\\\s]*$/.test(v); }
+  function setArt(node, art) { if (safeImg(art)) node.style.backgroundImage = 'url("' + art + '")'; else node.innerHTML = I("note"); }
+
+  function renderWidgets() {
+    var box = $("#widgets");
+    box.innerHTML = "";
+    layout.widgets.forEach(function (w) {
+      var slot = el("div", "wslot ws-" + w.size), wd = el("div", "widget w-" + w.type + " sz-" + w.size);
+      slot._w = w; wd._w = w;
+      slot.appendChild(wd);
+      var m = el("button", "wminus");
+      m.setAttribute("aria-label", "Remove widget");
+      m.addEventListener("click", function (e) { e.stopPropagation(); removeWidget(w); });
+      slot.appendChild(m);
+      bindWidget(slot, w);
+      box.appendChild(slot);
+    });
+    renderClockW(); renderWeatherW(); renderBatteryW(); renderCalendarW(); renderMusicW(); renderPhotosW();
+  }
+  function bindWidget(slot, w) {
+    var timer, sx = 0, sy = 0, active = false, fired = false;
+    slot.addEventListener("pointerdown", function (e) {
+      if (e.button > 0 || e.target.closest("button")) return;
+      active = true; fired = false; sx = e.clientX; sy = e.clientY;
+      if (editing) return;
+      timer = setTimeout(function () {
+        fired = true;
+        showWidgetMenu(slot, w);
+        pendingDrag = ctxDragTile ? { tile: slot, x: sx, y: sy, widget: true } : null;
+      }, 480);
+    });
+    slot.addEventListener("pointermove", function (e) {
+      if (!active) return;
+      var d = Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy);
+      if (editing && d > 8 && !wdrag) { active = false; startWDrag(slot, e); return; }
+      if (d > 12) { active = false; clearTimeout(timer); }
+    });
+    function end(e) {
+      clearTimeout(timer);
+      if (active && !fired && e.type === "pointerup" && !editing) widgetTap(w);
+      active = false;
+    }
+    slot.addEventListener("pointerup", end);
+    slot.addEventListener("pointercancel", end);
+    slot.addEventListener("pointerleave", end);
+    slot.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  }
+  function widgetTap(w) {
+    if (w.type === "clock") { var a = firstInstalled(HOME_PICKS[1]); if (a) launch(a.id); else call("control", "timer", 0); }
+    else if (w.type === "weather") {
+      if (!settings.loc) return openSheet("weather");
+      var wa = firstInstalled(["com.sec.android.daemonapp", "com.google.android.apps.weather"]);
+      if (wa) launch(wa.id); else { loadWeather(true); toast("Weather updated"); }
+    }
+    else if (w.type === "calendar") { if (calOK) call("openCalendar", 0, 0); }
+    else if (w.type === "music") call("mediaAction", "open");
+    else if (w.type === "photos") { if (photo && photo.uri) call("openPhoto", photo.uri); }
+  }
+  function showWidgetMenu(slot, w) {
+    var t = WTYPES[w.type], items = [];
+    if (w.type === "photos" && photoOK) items.push({ label: "Show Next Photo", icon: "photo", fn: function () { loadPhoto(true); } });
+    if (w.type === "weather") items.push({ label: "Change Location", icon: "arrow", fn: function () { openSheet("weather"); } });
+    t.sizes.forEach(function (sz) {
+      if (sz !== w.size) items.push({ label: SIZE_NAMES[sz], icon: "sz" + sz, fn: function () { resizeWidget(w, sz); } });
+    });
+    items.push({ label: "Edit Home Screen", icon: "apps", fn: function () { setEditing(true); } });
+    items.push({ label: "Remove Widget", icon: "minusc", danger: true, fn: function () { removeWidget(w); } });
+    openCtx(slot, t.name, items, true);
+  }
+  function resizeWidget(w, sz) {
+    if (widgetCells() - CELLS[w.size] + CELLS[sz] > MAX_CELLS) return toast("Not enough room. Remove or shrink a widget first");
+    w.size = sz;
+    saveLayout(); renderHome();
+    if (w.type === "photos") loadPhoto(false);
+  }
+  function removeWidget(w) {
+    layout.widgets = layout.widgets.filter(function (x) { return x !== w; });
+    saveLayout(); renderHome();
+  }
+  function addWidget(type, size) {
+    if (widgetCells() + CELLS[size] > MAX_CELLS) return toast("No room. Remove or shrink a widget first");
+    layout.widgets.push({ type: type, size: size });
+    saveLayout(); closeSheet(); goPage(0); renderHome();
+    if (type === "calendar") loadEvents();
+    if (type === "photos") loadPhoto(false);
+    toast(WTYPES[type].name + " widget added");
+  }
+
+  // Clock
+  function analog(d) {
+    var h = d.getHours() % 12 + d.getMinutes() / 60, m = d.getMinutes() + d.getSeconds() / 60, sec = d.getSeconds(), ticks = "";
+    for (var i = 0; i < 12; i++) {
+      ticks += '<line x1="50" y1="7" x2="50" y2="' + (i % 3 ? 12 : 15) + '" transform="rotate(' + i * 30 + ' 50 50)" stroke="' + (i % 3 ? "rgba(255,255,255,.45)" : "#fff") +
+        '" stroke-width="' + (i % 3 ? 1.6 : 2.6) + '" stroke-linecap="round"/>';
+    }
+    return '<svg class="wc-face" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="rgba(255,255,255,.07)"/>' + ticks +
+      '<line x1="50" y1="50" x2="50" y2="28" stroke="#fff" stroke-width="4.6" stroke-linecap="round" transform="rotate(' + h * 30 + ' 50 50)"/>' +
+      '<line x1="50" y1="50" x2="50" y2="15" stroke="#fff" stroke-width="3.2" stroke-linecap="round" transform="rotate(' + m * 6 + ' 50 50)"/>' +
+      '<line x1="50" y1="59" x2="50" y2="12" stroke="#ff9f0a" stroke-width="1.4" stroke-linecap="round" transform="rotate(' + sec * 6 + ' 50 50)"/>' +
+      '<circle cx="50" cy="50" r="2.8" fill="#ff9f0a"/></svg>';
+  }
+  function renderClockW(d) {
+    d = d || new Date();
+    var t = hm(d), side = '<div class="wc-day">' + esc(dayFmt.format(d)) + '</div><div class="wc-time">' + t + '</div><div class="wc-date">' + esc(mdDate.format(d)) + "</div>";
+    wEls("clock").forEach(function (e) {
+      e.innerHTML = e._w.size === "m" ? analog(d) + '<div class="wc-side">' + side + "</div>" : side;
+    });
+  }
+
+  // Battery
+  function renderBatteryW() {
+    var ok = battery.level >= 0, lvl = ok ? clamp(battery.level, 0, 100) : 0, low = ok && !battery.charging && lvl <= 20;
+    var color = low ? "var(--red)" : "var(--green)", C = 2 * Math.PI * 42, pct = ok ? lvl + "%" : "--";
+    var ring = '<div class="ring"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/>' +
+      '<circle class="bar" cx="50" cy="50" r="42" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + C +
+      '" stroke-dashoffset="' + C * (1 - lvl / 100) + '" style="stroke:' + color + '"/></svg><div class="mid">' + I(battery.charging ? "bolt" : "tablet") + "</div></div>";
+    wEls("battery").forEach(function (e) {
+      if (e._w.size === "m") {
+        e.innerHTML = ring + '<div class="wb-info"><div class="wb-pct">' + pct + '</div><div class="wb-st">' + (battery.charging ? "Charging" : low ? "Low Battery" : "Tablet") +
+          '</div><div class="wb-bar"><i style="width:' + lvl + "%;background:" + color + '"></i></div></div>';
+      } else e.innerHTML = ring + '<div class="wb-pct">' + pct + "</div>";
+    });
+  }
+
+  // Calendar
+  var events = [], calOK = false;
+  var monthFmt = new Intl.DateTimeFormat(undefined, { month: "long" });
+  function loadEvents() {
+    if (!hasWidget("calendar")) return;
+    calOK = !!call("hasPermission", "calendar");
+    events = calOK ? (parse(call("getEvents", 31), []) || []) : [];
+    renderCalendarW();
+  }
+  function dayDiff(t) { var a = new Date(), b = new Date(t); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((b - a) / 864e5); }
+  function evTime(e, withDay) {
+    var dd = dayDiff(e.begin), day = dd <= 0 ? "" : dd === 1 ? "Tomorrow" : wkShort.format(new Date(e.begin));
+    var t = e.allDay ? "All day" : hm(new Date(e.begin)) + " – " + hm(new Date(e.end));
+    return withDay && day ? day + " · " + t : t;
+  }
+  function evHTML(e, withDay) {
+    var c = /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : "var(--blue)";
+    return '<button class="wev" data-ev="' + (+e.id || 0) + '" data-begin="' + (+e.begin || 0) + '" style="--c:' + c + '"><b>' + esc(e.title || "Event") + "</b><span>" + esc(evTime(e, withDay)) + "</span></button>";
+  }
+  function monthHTML(d) {
+    var y = d.getFullYear(), m = d.getMonth(), lead = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate(), has = {};
+    events.forEach(function (e) { var x = new Date(e.begin); if (x.getMonth() === m && x.getFullYear() === y) has[x.getDate()] = 1; });
+    var html = '<div class="wcal-month"><div class="wcal-mh">' + esc(monthFmt.format(d)) + '</div><div class="wcal-grid">';
+    ["S", "M", "T", "W", "T", "F", "S"].forEach(function (x) { html += '<span class="dw">' + x + "</span>"; });
+    for (var i = 0; i < lead; i++) html += "<span></span>";
+    for (var n = 1; n <= days; n++) html += '<span class="' + (n === d.getDate() ? "today" : "") + (has[n] ? " has" : "") + '"><i>' + n + "</i></span>";
+    return html + "</div></div>";
+  }
+  function renderCalendarW() {
+    var els = wEls("calendar");
+    if (!els.length) return;
+    var d = new Date(), head = '<div class="wcal-day">' + esc(dayFmt.format(d)) + '</div><div class="wcal-num">' + d.getDate() + "</div>";
+    var today = events.filter(function (e) { return dayDiff(e.begin) <= 0; });
+    var none = function (msg) { return '<div class="wcal-none">' + msg + "</div>"; };
+    els.forEach(function (w) {
+      var size = w._w.size;
+      if (!calOK) {
+        w.innerHTML = '<div class="wperm">' + head + '<button class="chip solid" data-act="allow">' + (size === "s" ? "Show Events" : "Show My Events") + "</button></div>";
+        bindActs(w, { allow: function () { call("requestPermission", "calendar"); } });
+        return;
+      }
+      if (size === "s") {
+        var l1 = (today.length ? today : events).slice(0, 2);
+        w.innerHTML = head + '<div class="wcal-evs">' + (l1.length ? l1.map(function (e) { return evHTML(e, !today.length); }).join("") : none("No events today")) + "</div>";
+      } else if (size === "m") {
+        var l2 = events.slice(0, 3);
+        w.innerHTML = '<div class="wcal-left">' + head + '</div><div class="wcal-evs">' + (l2.length ? l2.map(function (e) { return evHTML(e, true); }).join("") : none("No upcoming events")) + "</div>";
+      } else {
+        var l3 = events.slice(0, 3);
+        w.innerHTML = '<div class="wcal-ltop"><div class="wcal-left">' + head + "</div>" + monthHTML(d) + '</div><div class="wcal-evs">' +
+          (l3.length ? l3.map(function (e) { return evHTML(e, true); }).join("") : none("No upcoming events")) + "</div>";
+      }
+      $$(".wev", w).forEach(function (b) {
+        b.addEventListener("click", function (e) { e.stopPropagation(); if (!editing) call("openCalendar", +b.dataset.begin, +b.dataset.ev); });
+      });
+    });
+  }
+
+  // Music
+  function renderMusicW() {
+    var els = wEls("music");
+    if (!els.length) return;
+    var m = parse(call("getMedia"), {}) || {}, access = !window.Android || !!call("notifAccess");
+    els.forEach(function (w) {
+      if (!access) {
+        w.innerHTML = '<div class="wperm"><div class="wmu-art sm">' + I("note") + '</div><span>See what\'s playing</span><button class="chip solid" data-act="allow">Allow Access</button></div>';
+        bindActs(w, { allow: function () { call("control", "notifAccess", 0); } });
+        return;
+      }
+      var pp = m.title ? '<button class="wmu-pp" data-a="toggle">' + I(m.playing ? "pause" : "play") + "</button>" : "";
+      var info = '<div class="wmu-info"><b></b><span></span></div>';
+      if (w._w.size === "s") w.innerHTML = '<div class="wmu-top"><div class="wmu-art"></div>' + pp + "</div>" + info;
+      else w.innerHTML = '<div class="wmu-art"></div><div class="wmu-right">' + info + (m.title ? ctlHTML(m, "wmu-ctl") : "") + "</div>";
+      setArt(w.querySelector(".wmu-art"), m.art);
+      w.querySelector(".wmu-info b").textContent = m.title || "Not Playing";
+      w.querySelector(".wmu-info span").textContent = m.title ? (m.artist || m.app || "") : "Play something to see it here";
+      wireCtl(w);
+    });
+  }
+
+  // Photos
+  var photo = null, photoIdx = store.get("photoIdx", 0), photoOK = false, photoBusy = false, photoAt = 0;
+  var capFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+  function loadPhoto(next) {
+    if (!hasWidget("photos")) return;
+    photoOK = !!call("hasPermission", "photos");
+    if (!photoOK) return renderPhotosW();
+    if (next) { photoIdx = (photoIdx + 1) % 100000; store.set("photoIdx", photoIdx); }
+    if (photoBusy) return;
+    photoBusy = true;
+    setTimeout(function () { photoBusy = false; }, 8000);
+    var ws = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ws")) || 170;
+    var big = layout.widgets.some(function (w) { return w.type === "photos" && w.size !== "s"; });
+    call("loadPhoto", photoIdx * 7, Math.round(Math.min(1400, ws * (big ? 2.1 : 1.05) * (window.devicePixelRatio || 1))));
+  }
+  window.onPhoto = function (p) {
+    photoBusy = false;
+    p = typeof p === "string" ? parse(p, {}) : (p || {});
+    if (safeImg(p.data)) photo = p; else if (p.count === 0) photo = { empty: true };
+    photoAt = Date.now();
+    renderPhotosW();
+  };
+  function renderPhotosW() {
+    wEls("photos").forEach(function (w) {
+      w.style.backgroundImage = "";
+      if (!photoOK) {
+        w.innerHTML = '<div class="wperm"><div class="wph-ic">' + I("photo") + '</div><span>Show photos from your gallery</span><button class="chip solid" data-act="allow">Allow Access</button></div>';
+        bindActs(w, { allow: function () { call("requestPermission", "photos"); } });
+        return;
+      }
+      if (!photo) { w.innerHTML = '<div class="wph-load"></div>'; return; }
+      if (photo.empty) { w.innerHTML = '<div class="wperm"><div class="wph-ic">' + I("photo") + "</div><span>No photos yet</span></div>"; return; }
+      w.style.backgroundImage = 'url("' + photo.data + '")';
+      w.innerHTML = w._w.size === "s" || !photo.taken ? "" : '<div class="wph-cap">' + esc(capFmt.format(new Date(photo.taken))) + "</div>";
+    });
+  }
+
+  // Widget gallery
+  var sheetMode = "settings";
+  function openGallery() {
+    if (lock.shown) return;
+    closeCtx();
+    sheetMode = "gallery";
+    var s = $("#sheet"), used = widgetCells();
+    s.innerHTML = '<div class="sh-bar">Add Widget<button id="shDone">Done</button></div>';
+    tapOnly($("#shDone"), closeSheet);
+    var rows = Object.keys(WTYPES).map(function (k) {
+      var t = WTYPES[k], r = el("div", "srow gw", '<span class="gw-ic" style="background:' + WCOLORS[k] + '">' + I(t.icon) + '</span><span class="gw-t"><b></b><span></span></span><div class="seg"></div>');
+      r.querySelector("b").textContent = t.name;
+      r.querySelector(".gw-t span").textContent = t.desc;
+      t.sizes.forEach(function (sz) {
+        var b = el("button", "", SIZE_NAMES[sz]);
+        b.disabled = used + CELLS[sz] > MAX_CELLS;
+        b.addEventListener("click", function () { addWidget(k, sz); });
+        r.querySelector(".seg").appendChild(b);
+      });
+      return r;
+    });
+    s.appendChild(group("", rows, "Widgets sit at the top of your first Home Screen page. Small takes 1 space, Medium 2 and Large 4: " +
+      (MAX_CELLS - used) + " of " + MAX_CELLS + " spaces are free. Long-press a widget to resize or remove it."));
+    $("#sheetWrap").classList.add("open");
+  }
 
   // ---------- Apps & home layout ----------
   var apps = [], appById = {}, appByPkg = {};
@@ -374,11 +734,15 @@
   var layout = store.get("layout2", null);
   function saveLayout() { store.set("layout2", layout); }
   function appItem(a) { return { t: "app", id: a.id }; }
-  function onHomeOrDock(id) {
-    return layout.home.concat(layout.dock).some(function (it) { return it.t === "app" && it.id === id; });
+  function allTop() { return layout.home.concat(layout.dock); }
+  function allItems() {
+    var out = [];
+    allTop().forEach(function (it) { if (it.t === "folder") out = out.concat(it.items); else out.push(it); });
+    return out;
   }
+  function onHomeOrDock(id) { return allItems().some(function (it) { return it.t === "app" && it.id === id; }); }
   function buildDefaultLayout() {
-    layout = { dock: [], home: [], known: [] };
+    layout = { dock: [], home: [], known: [], widgets: defaultWidgets() };
     var old = store.get("pins", null);
     if (old && old.length) {
       old.forEach(function (p) {
@@ -390,10 +754,13 @@
     HOME_PICKS.forEach(function (g) { var a = firstInstalled(g); if (a && !onHomeOrDock(a.id)) layout.home.push(appItem(a)); });
   }
   function reconcile() {
+    if (!layout.widgets) layout.widgets = defaultWidgets();
     if (!apps.length) return;
     var valid = function (it) { return it.t !== "app" || !!appById[it.id]; };
     layout.dock = layout.dock.filter(valid);
     layout.home = layout.home.filter(valid);
+    allTop().forEach(function (f) { if (f.t === "folder") f.items = f.items.filter(valid); });
+    normalizeFolders();
     var known = {};
     (layout.known || []).forEach(function (id) { known[id] = 1; });
     apps.forEach(function (a) { if (!known[a.id] && !onHomeOrDock(a.id)) layout.home.push(appItem(a)); });
@@ -401,7 +768,8 @@
     saveLayout();
   }
   function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; } }
-  function itemLabel(it) { return it.t === "app" ? (appById[it.id] || {}).label || "" : it.label || hostOf(it.url); }
+  function itemLabel(it) { return it.t === "folder" ? it.name || "Folder" : it.t === "app" ? (appById[it.id] || {}).label || "" : it.label || hostOf(it.url); }
+  function favicon(url) { return "https://www.google.com/s2/favicons?sz=128&domain=" + encodeURIComponent(hostOf(url)); }
 
   // ---------- Icons ----------
   var iconCache = {}, iconWait = {}, iconQueue = [], iconBusy = false;
@@ -437,6 +805,7 @@
     return t;
   }
   function itemTile(it, where) {
+    if (it.t === "folder") return folderTile(it, where);
     var t;
     if (it.t === "app") {
       var a = appById[it.id];
@@ -444,10 +813,10 @@
       if (a) wantIcon(t, a.id);
     } else {
       t = makeTile(it.label || hostOf(it.url), "web");
-      applyIcon(t, { icon: "https://www.google.com/s2/favicons?sz=128&domain=" + encodeURIComponent(hostOf(it.url)) });
+      applyIcon(t, { icon: favicon(it.url) });
     }
     t._item = it;
-    if (where === "home" || where === "dock") {
+    if (where === "home" || where === "dock" || where === "folder") {
       var m = el("button", "minus");
       m.setAttribute("aria-label", "Remove");
       m.addEventListener("click", function (e) { e.stopPropagation(); removeItem(it); });
@@ -456,7 +825,7 @@
     bindTile(t, {
       tap: function () { openItem(it); },
       long: function () { showTileMenu(t, it, where); },
-      draggable: where === "home" || where === "dock"
+      draggable: where === "home" || where === "dock" || where === "folder"
     });
     return t;
   }
@@ -498,6 +867,7 @@
   function renderHome() {
     computeGeo();
     renderDock();
+    renderWidgets();
     var pager = $("#pager"), page1 = $("#page1"), lib = $("#libPage");
     $$(".page.extra", pager).forEach(function (p) { p.remove(); });
     var avail = pager.clientHeight - 18 - 8;
@@ -583,23 +953,141 @@
   }
 
   // ---------- Item actions ----------
-  function removeItem(it) {
+  function removeEverywhere(it) {
     layout.home = layout.home.filter(function (x) { return x !== it; });
     layout.dock = layout.dock.filter(function (x) { return x !== it; });
-    saveLayout(); renderHome();
+    allTop().forEach(function (f) { if (f.t === "folder") f.items = f.items.filter(function (y) { return y !== it; }); });
+  }
+  function afterChange() {
+    normalizeFolders(); saveLayout(); renderHome();
+    if (openFolderItem) { if (allTop().indexOf(openFolderItem) === -1) closeFolder(true); else renderFolderGrid(); }
+  }
+  function removeItem(it) {
+    removeEverywhere(it);
+    afterChange();
     if (it.t === "app") toast("Moved to App Library");
+  }
+  function folderOf(it) {
+    var top = allTop();
+    for (var i = 0; i < top.length; i++) if (top[i].t === "folder" && top[i].items.indexOf(it) !== -1) return top[i];
+    return null;
+  }
+  function takeOutOfFolder(it) {
+    var f = folderOf(it);
+    if (!f) return;
+    f.items = f.items.filter(function (y) { return y !== it; });
+    var i = layout.home.indexOf(f);
+    if (i === -1) layout.home.push(it); else layout.home.splice(i + 1, 0, it);
+    afterChange();
+    toast("Moved to Home Screen");
+  }
+  function removeFolder(f) {
+    var items = f.items.slice(), i = layout.home.indexOf(f);
+    if (i !== -1) layout.home.splice.apply(layout.home, [i, 1].concat(items));
+    else { layout.dock = layout.dock.filter(function (x) { return x !== f; }); layout.home = layout.home.concat(items); }
+    if (openFolderItem === f) closeFolder(true);
+    afterChange();
+    toast("Apps moved to Home Screen");
   }
   function showTileMenu(tile, it, where) {
     var items = [];
     if (where === "library") {
       if (!onHomeOrDock(it.id)) items.push({ label: "Add to Home Screen", icon: "plusc", fn: function () { layout.home.push(it); saveLayout(); renderHome(); toast("Added to Home Screen"); } });
       items.push({ label: "App Info", icon: "info", fn: function () { call("appInfo", appById[it.id].pkg); } });
+    } else if (it.t === "folder") {
+      items.push({ label: "Rename", icon: "pencil", fn: function () { openFolder(it, true); } });
+      items.push({ label: "Edit Home Screen", icon: "apps", fn: function () { setEditing(true); } });
+      items.push({ label: "Remove Folder", icon: "trash", danger: true, fn: function () { removeFolder(it); } });
     } else {
       items.push({ label: "Edit Home Screen", icon: "apps", fn: function () { setEditing(true); } });
       if (it.t === "app") items.push({ label: "App Info", icon: "info", fn: function () { call("appInfo", appById[it.id].pkg); } });
+      if (where === "folder") items.push({ label: "Remove from Folder", icon: "minusc", fn: function () { takeOutOfFolder(it); } });
       items.push({ label: it.t === "app" ? "Remove from Home Screen" : "Delete Bookmark", icon: it.t === "app" ? "minusc" : "trash", danger: true, fn: function () { removeItem(it); } });
     }
     openCtx(tile, itemLabel(it), items, where !== "library");
+  }
+
+  // ---------- Folders ----------
+  var openFolderItem = null;
+  var CATS = [
+    ["Music", /spotify|music|soundcloud|pandora|tidal|deezer|shazam|audible|podcast|radio/i],
+    ["Entertainment", /netflix|youtube|disney|prime ?video|hulu|twitch|plex|crunchyroll|paramount|peacock|tubi|vimeo|video|\btv\b/i],
+    ["Social", /facebook|instagram|whatsapp|messenger|twitter|reddit|discord|snapchat|telegram|tiktok|threads|signal|linkedin|pinterest|bluesky/i],
+    ["Productivity", /docs|sheets|slides|office|word|excel|powerpoint|notion|notes|keep|calendar|drive|gmail|mail|outlook|onenote|teams|zoom|slack|todo|tasks|dropbox|chatgpt|gemini|claude/i],
+    ["Photo & Video", /photo|gallery|camera|lightroom|snapseed|editor|capcut/i],
+    ["Shopping", /amazon|shop|ebay|etsy|store|walmart|target|temu/i],
+    ["Games", /game|roblox|minecraft|chess|puzzle/i],
+    ["Reading", /books|kindle|news|reader|comics/i],
+    ["Finance", /bank|wallet|venmo|cash|paypal|finance|stocks/i],
+    ["Utilities", /calculator|clock|files|settings|contacts|phone|weather|maps|recorder|browser|chrome|internet|firefox|edge|opera|vpn/i]
+  ];
+  function guessFolderName(items) {
+    var score = {}, best = "Folder", top = 0;
+    items.forEach(function (it) {
+      var str = itemLabel(it) + " " + (it.t === "app" ? (appById[it.id] || {}).pkg || "" : it.url || "");
+      for (var i = 0; i < CATS.length; i++) if (CATS[i][1].test(str)) { score[CATS[i][0]] = (score[CATS[i][0]] || 0) + 1; break; }
+    });
+    Object.keys(score).forEach(function (k) { if (score[k] > top) { top = score[k]; best = k; } });
+    return best;
+  }
+  function normalizeFolders() {
+    ["home", "dock"].forEach(function (k) {
+      var out = [];
+      layout[k].forEach(function (x) {
+        if (x.t !== "folder") return out.push(x);
+        x.items = (x.items || []).filter(function (y) { return y && y.t !== "folder"; });
+        if (x.items.length > 1) out.push(x);
+        else if (x.items.length === 1) out.push(x.items[0]);
+      });
+      layout[k] = out;
+    });
+  }
+  function folderTile(f, where) {
+    var t = el("div", "tile folder-tile", '<span class="ic folder"><span class="fbg"></span><span class="fmini"></span></span><span class="lb"></span>');
+    t.querySelector(".lb").textContent = f.name || "Folder";
+    var mini = t.querySelector(".fmini");
+    f.items.slice(0, 9).forEach(function (it) {
+      var m = el("span", "mini", '<span class="ic"><img alt=""><span class="ph"></span></span>');
+      if (it.t === "app") { if (appById[it.id]) wantIcon(m, it.id); }
+      else applyIcon(m, { icon: favicon(it.url) });
+      mini.appendChild(m);
+    });
+    t._item = f;
+    var minus = el("button", "minus");
+    minus.setAttribute("aria-label", "Remove folder");
+    minus.addEventListener("click", function (e) { e.stopPropagation(); removeFolder(f); });
+    t.appendChild(minus);
+    bindTile(t, { tap: function () { openFolder(f); }, long: function () { showTileMenu(t, f, where); }, draggable: true });
+    return t;
+  }
+  function renderFolderGrid() {
+    var f = openFolderItem, g = $("#fdGrid");
+    if (!f) return;
+    g.innerHTML = "";
+    var cols = innerWidth < 640 ? 3 : 4;
+    $("#folder").style.setProperty("--fcols", cols);
+    g.style.setProperty("--cols", cols);
+    f.items.forEach(function (it) { g.appendChild(itemTile(it, "folder")); });
+  }
+  function openFolder(f, rename) {
+    if (lock.shown) return;
+    closeCtx();
+    openFolderItem = f;
+    renderFolderGrid();
+    var n = $("#fdName");
+    n.value = f.name || "Folder";
+    n.readOnly = !(editing || rename);
+    $("#folder").classList.add("open");
+    if (rename) setTimeout(function () { n.focus(); n.select(); }, 300);
+  }
+  function closeFolder(skipRender) {
+    var f = openFolderItem, n = $("#fdName");
+    n.blur();
+    $("#folder").classList.remove("open");
+    openFolderItem = null;
+    if (!f) return;
+    f.name = n.value.trim().slice(0, 40) || f.name || "Folder";
+    if (!skipRender) { normalizeFolders(); saveLayout(); renderHome(); }
   }
 
   // ---------- Context menu ----------
@@ -608,8 +1096,9 @@
     haptic();
     var ctx = $("#ctx");
     ctx.innerHTML = "";
-    var r = tile.querySelector(".ic").getBoundingClientRect();
-    var icon = tile.querySelector(".ic").cloneNode(true);
+    var src = tile.querySelector(".ic") || tile.querySelector(".widget") || tile;
+    var r = src.getBoundingClientRect();
+    var icon = src.cloneNode(true);
     icon.classList.add("ctx-icon");
     icon.style.left = r.left + "px"; icon.style.top = r.top + "px";
     icon.style.width = r.width + "px"; icon.style.height = r.height + "px";
@@ -668,11 +1157,13 @@
   }
 
   // ---------- Edit mode & drag to rearrange ----------
-  var editing = false, drag = null, pendingDrag = null;
+  var editing = false, drag = null, pendingDrag = null, wdrag = null;
   function setEditing(on) {
+    if (on && lock.shown) return;
     editing = on;
     document.body.classList.toggle("editing", on);
-    if (!on) { closeCtx(); }
+    $("#fdName").readOnly = !on;
+    if (!on) closeCtx();
   }
   function startDrag(tile, e) {
     closeCtx();
@@ -688,19 +1179,69 @@
     $("#pager").classList.add("locked");
     haptic();
   }
+  function clearMerge() {
+    if (!drag) return;
+    clearTimeout(drag.mergeT);
+    if (drag.merge) drag.merge.classList.remove("merge-target");
+    drag.merge = drag.mergeCand = null;
+  }
+  function currentGrid() {
+    var grids = $$(".grid.home");
+    return grids[clamp(currentPage(), 0, grids.length - 1)];
+  }
+  function leaveFolderWithDrag() {
+    if (!drag || !openFolderItem) return;
+    var tile = drag.tile;
+    openFolderItem.items = $$("#fdGrid .tile").filter(function (t) { return t !== tile; }).map(function (t) { return t._item; });
+    closeFolder(true);
+    currentGrid().appendChild(tile);
+    haptic();
+  }
   function dragMove(x, y) {
     drag.ghost.style.left = x + "px"; drag.ghost.style.top = y + "px";
+    var tile = drag.tile;
+    if (openFolderItem) {
+      var pr = $("#fdPanel").getBoundingClientRect();
+      var inside = x >= pr.left - 10 && x <= pr.right + 10 && y >= pr.top - 10 && y <= pr.bottom + 10;
+      if (!inside) {
+        if (!drag.outT) drag.outT = setTimeout(leaveFolderWithDrag, 380);
+        return;
+      }
+      clearTimeout(drag.outT); drag.outT = 0;
+      var u = document.elementFromPoint(x, y), ft = u && u.closest("#fdGrid .tile");
+      if (ft && ft !== tile) {
+        var fr = ft.getBoundingClientRect(), fb = x < fr.left + fr.width / 2;
+        if (fb ? tile.nextSibling !== ft : ft.nextSibling !== tile) ft.parentNode.insertBefore(tile, fb ? ft : ft.nextSibling);
+      }
+      return;
+    }
     var under = document.elementFromPoint(x, y), cont = under && under.closest("#dock, .grid.home");
     if (cont) {
-      var t = under.closest(".tile"), tile = drag.tile;
+      var t = under.closest(".tile");
       var full = cont.id === "dock" && tile.parentNode !== cont && $$(".tile", cont).length >= 6;
-      if (!full) {
-        if (t && t !== tile && t.parentNode === cont) {
-          var tr = t.getBoundingClientRect(), before = x < tr.left + tr.width / 2;
-          if (before ? tile.nextSibling !== t : t.nextSibling !== tile) cont.insertBefore(tile, before ? t : t.nextSibling);
-        } else if (!t && tile.parentNode !== cont) cont.appendChild(tile);
+      if (t && t !== tile && t.parentNode === cont) {
+        var ic = t.querySelector(".ic").getBoundingClientRect();
+        var near = Math.abs(x - (ic.left + ic.width / 2)) < ic.width * .34 && Math.abs(y - (ic.top + ic.height / 2)) < ic.height * .34;
+        if (near && tile._item && tile._item.t !== "folder") {
+          if (drag.mergeCand !== t) {
+            clearMerge();
+            drag.mergeCand = t;
+            drag.mergeT = setTimeout(function () {
+              if (drag && drag.mergeCand === t) { drag.merge = t; t.classList.add("merge-target"); haptic(); }
+            }, 320);
+          }
+        } else {
+          clearMerge();
+          if (!full) {
+            var tr = t.getBoundingClientRect(), before = x < tr.left + tr.width / 2;
+            if (before ? tile.nextSibling !== t : t.nextSibling !== tile) cont.insertBefore(tile, before ? t : t.nextSibling);
+          }
+        }
+      } else {
+        clearMerge();
+        if (!t && !full && tile.parentNode !== cont) cont.appendChild(tile);
       }
-    }
+    } else clearMerge();
     var edge = x < 26 ? -1 : x > innerWidth - 26 ? 1 : 0;
     if (!edge || y > innerHeight - 160) { drag.edgeAt = 0; return; }
     if (!drag.edgeAt) drag.edgeAt = Date.now();
@@ -713,27 +1254,85 @@
   }
   function endDrag() {
     if (!drag) return;
-    drag.ghost.remove();
-    drag.tile.classList.remove("dragging");
+    var d = drag;
+    drag = null;
+    clearTimeout(d.mergeT); clearTimeout(d.outT);
+    d.ghost.remove();
+    d.tile.classList.remove("dragging");
+    $("#pager").classList.remove("locked");
+    pageIndex = currentPage();
+    if (openFolderItem) {
+      openFolderItem.items = $$("#fdGrid .tile").map(function (t) { return t._item; });
+      saveLayout(); renderHome(); renderFolderGrid();
+      return;
+    }
+    var merge = d.merge && d.merge.classList.contains("merge-target") ? d.merge : null, it = d.tile._item, made = null;
+    if (merge) { merge.classList.remove("merge-target"); d.tile.remove(); }
     layout.dock = $$("#dock .tile").map(function (t) { return t._item; }).filter(Boolean);
     var home = [];
     $$(".grid.home").forEach(function (g) { $$(".tile", g).forEach(function (t) { if (t._item) home.push(t._item); }); });
     layout.home = home;
-    drag = null;
+    if (merge) {
+      var target = merge._item;
+      if (target.t === "folder") target.items.push(it);
+      else {
+        made = { t: "folder", name: guessFolderName([target, it]), items: [target, it] };
+        var arr = layout.home.indexOf(target) !== -1 ? layout.home : layout.dock, k = arr.indexOf(target);
+        if (k !== -1) arr[k] = made;
+      }
+    }
+    normalizeFolders();
+    saveLayout();
+    renderHome();
+    if (made) setTimeout(function () { openFolder(made); }, 150);
+  }
+
+  // Widgets: drag to reorder in edit mode
+  function startWDrag(slot, e) {
+    closeCtx();
+    if (!editing) setEditing(true);
+    var r = slot.getBoundingClientRect(), g = slot.querySelector(".widget").cloneNode(true);
+    g.classList.add("wghost");
+    g.style.width = r.width + "px"; g.style.height = r.height + "px";
+    g.style.backgroundImage = slot.querySelector(".widget").style.backgroundImage;
+    document.body.appendChild(g);
+    wdrag = { slot: slot, ghost: g, ox: e.clientX - r.left, oy: e.clientY - r.top };
+    wdragMove(e.clientX, e.clientY);
+    slot.classList.add("wdrag");
+    $("#pager").classList.add("locked");
+    haptic();
+  }
+  function wdragMove(x, y) {
+    wdrag.ghost.style.left = x - wdrag.ox + "px"; wdrag.ghost.style.top = y - wdrag.oy + "px";
+    var u = document.elementFromPoint(x, y), s = u && u.closest(".wslot");
+    if (s && s !== wdrag.slot) {
+      var r = s.getBoundingClientRect(), before = x < r.left + r.width / 2;
+      if (before ? wdrag.slot.nextSibling !== s : s.nextSibling !== wdrag.slot) s.parentNode.insertBefore(wdrag.slot, before ? s : s.nextSibling);
+    }
+  }
+  function endWDrag() {
+    if (!wdrag) return;
+    var d = wdrag;
+    wdrag = null;
+    d.ghost.remove();
+    d.slot.classList.remove("wdrag");
     $("#pager").classList.remove("locked");
-    pageIndex = currentPage();
+    layout.widgets = $$("#widgets .wslot").map(function (s) { return s._w; });
     saveLayout();
     renderHome();
   }
   document.addEventListener("pointermove", function (e) {
-    if (pendingDrag && !drag && Math.abs(e.clientX - pendingDrag.x) + Math.abs(e.clientY - pendingDrag.y) > 14) {
-      var t = pendingDrag.tile; pendingDrag = null; startDrag(t, e);
+    if (pendingDrag && !drag && !wdrag && Math.abs(e.clientX - pendingDrag.x) + Math.abs(e.clientY - pendingDrag.y) > 14) {
+      var pd = pendingDrag;
+      pendingDrag = null;
+      if (pd.widget) startWDrag(pd.tile, e); else startDrag(pd.tile, e);
     }
     if (drag) dragMove(e.clientX, e.clientY);
+    if (wdrag) wdragMove(e.clientX, e.clientY);
   });
-  document.addEventListener("pointerup", function () { pendingDrag = null; endDrag(); });
-  document.addEventListener("pointercancel", function () { pendingDrag = null; endDrag(); });
-  document.addEventListener("touchmove", function (e) { if (drag || pendingDrag) e.preventDefault(); }, { passive: false });
+  document.addEventListener("pointerup", function () { pendingDrag = null; endDrag(); endWDrag(); });
+  document.addEventListener("pointercancel", function () { pendingDrag = null; endDrag(); endWDrag(); });
+  document.addEventListener("touchmove", function (e) { if (drag || wdrag || pendingDrag) e.preventDefault(); }, { passive: false });
 
   // ---------- Notification Center ----------
   var ncExpanded = {}, ncClearArmed = false;
@@ -749,25 +1348,29 @@
   }
   function renderNC() {
     updateTime();
-    renderMediaNC();
-    var list = $("#ncList");
-    list.innerHTML = "";
+    renderMediaInto($("#ncMedia"));
     $("#ncClear").innerHTML = I("x");
     $("#ncClear").classList.remove("confirm");
     ncClearArmed = false;
+    $(".nc-head").style.display = renderNotesInto($("#ncList"), false) ? "" : "none";
+  }
+  function renderNotesInto(list, lockMode) {
+    list.innerHTML = "";
+    var rerender = lockMode ? function () { renderNotesInto(list, true); } : renderNC;
     if (!call("notifAccess")) {
-      var self = call("selfPackage") || "";
-      var c = el("div", "nc-perm", "<b>See your notifications here</b><p>Allow Slate to read notifications. If the switch is greyed out, open App Info, tap ⋮ and choose “Allow restricted settings”, then try again.</p>" +
-        '<div class="row"><button class="chip solid" id="ncAllow">Allow Access</button><button class="chip" id="ncInfo">Open App Info</button></div>');
-      list.appendChild(c);
-      tapOnly($("#ncAllow"), function () { call("control", "notifAccess", 0); });
-      tapOnly($("#ncInfo"), function () { call("appInfo", self); });
-      $(".nc-head").style.display = "none";
-      return;
+      if (!lockMode) {
+        var self = call("selfPackage") || "";
+        list.appendChild(el("div", "nc-perm", "<b>See your notifications here</b><p>Allow Slate to read notifications. If the switch is greyed out, open App Info, tap ⋮ and choose “Allow restricted settings”, then try again.</p>" +
+          '<div class="row"><button class="chip solid" data-act="allow">Allow Access</button><button class="chip" data-act="info">Open App Info</button></div>'));
+        $$("[data-act]", list).forEach(function (b) {
+          b.addEventListener("click", function (e) { e.stopPropagation(); if (b.dataset.act === "allow") call("control", "notifAccess", 0); else call("appInfo", self); });
+        });
+      }
+      return false;
     }
-    $(".nc-head").style.display = "";
     var notes = parse(call("getNotifications"), []) || [];
-    if (!notes.length) { list.appendChild(el("div", "nc-empty", "No Older Notifications")); return; }
+    if (!notes.length) { if (!lockMode) list.appendChild(el("div", "nc-empty", "No Older Notifications")); return true; }
+    var hide = lockMode && !settings.lockPreviews && !lock.open;
     var groups = [], byPkg = {};
     notes.forEach(function (n) {
       if (!byPkg[n.pkg]) { byPkg[n.pkg] = { pkg: n.pkg, app: n.app, items: [] }; groups.push(byPkg[n.pkg]); }
@@ -778,32 +1381,31 @@
       if (g.items.length > 1 && ncExpanded[g.pkg]) {
         var head = el("div", "ngroup-head", "<span></span><button>Show Less</button>");
         head.firstChild.textContent = g.app;
-        tapOnly(head.querySelector("button"), function () { ncExpanded[g.pkg] = false; renderNC(); });
+        tapOnly(head.querySelector("button"), function () { ncExpanded[g.pkg] = false; rerender(); });
         wrap.appendChild(head);
-        g.items.forEach(function (n) { wrap.appendChild(noteCard(n, [n])); });
+        g.items.forEach(function (n) { wrap.appendChild(noteCard(n, [n], 0, null, lockMode, hide)); });
       } else if (g.items.length > 1) {
         var st = el("div", "nstack more" + (g.items.length > 2 ? " three" : ""));
-        st.appendChild(noteCard(g.items[0], g.items, g.items.length - 1, function () { ncExpanded[g.pkg] = true; renderNC(); }));
+        st.appendChild(noteCard(g.items[0], g.items, g.items.length - 1, function () { ncExpanded[g.pkg] = true; rerender(); }, lockMode, hide));
         wrap.appendChild(st);
-      } else {
-        wrap.appendChild(noteCard(g.items[0], g.items));
-      }
+      } else wrap.appendChild(noteCard(g.items[0], g.items, 0, null, lockMode, hide));
       list.appendChild(wrap);
     });
+    return true;
   }
-  function noteCard(n, all, more, onTap) {
+  function noteCard(n, all, more, onExpand, lockMode, hide) {
     var c = el("div", "ncard", '<span class="ic"><img alt=""><span class="ph"></span></span><div class="nbody"><div class="nt"><b></b><span></span></div><div class="nx"></div></div>');
     c.querySelector(".ph").textContent = (n.app || "?").charAt(0).toUpperCase();
-    c.querySelector(".nt b").textContent = n.title || n.app;
+    c.querySelector(".nt b").textContent = hide ? n.app : (n.title || n.app);
     c.querySelector(".nt span").textContent = relTime(n.time);
-    c.querySelector(".nx").textContent = n.text || "";
+    c.querySelector(".nx").textContent = hide ? "Notification" : (n.text || "");
     if (more) c.querySelector(".nbody").appendChild(el("div", "nmore", more + " more notification" + (more > 1 ? "s" : "")));
     var app = appByPkg[n.pkg];
     wantIcon(c, app ? app.id : n.pkg);
     swipeToDismiss(c, function () { all.forEach(function (x) { call("dismissNotification", x.key); }); }, function () {
-      if (onTap) return onTap();
+      if (onExpand) return onExpand();
       call("openNotification", n.key);
-      closeNC();
+      if (lockMode) lock.waiting = true; else closeNC();
     });
     return c;
   }
@@ -833,41 +1435,40 @@
     card.addEventListener("pointerup", end);
     card.addEventListener("pointercancel", end);
   }
-  function mediaHTML(m, compact) {
-    var art = m.art ? 'style="background-image:url(' + m.art + ')"' : "";
-    if (compact) {
-      return '<div class="mm-top"><div class="mm-art" ' + art + ">" + (m.art ? "" : I("note")) + '</div><div class="mm-txt"><b></b><span></span></div></div>' +
-        '<div class="mm-ctl"><button data-a="prev">' + I("prev") + '</button><button class="pp" data-a="toggle">' + I(m.playing ? "pause" : "play") +
-        '</button><button data-a="next">' + I("next") + "</button></div>";
-    }
-    return '<div class="m-art" ' + art + ">" + (m.art ? "" : I("note")) + '</div><div class="m-info"><b></b><span></span></div>' +
-      '<div class="m-ctl"><button data-a="prev">' + I("prev") + '</button><button class="pp" data-a="toggle">' + I(m.playing ? "pause" : "play") +
+  function ctlHTML(m, cls) {
+    return '<div class="' + cls + '"><button data-a="prev">' + I("prev") + '</button><button class="pp" data-a="toggle">' + I(m.playing ? "pause" : "play") +
       '</button><button data-a="next">' + I("next") + "</button></div>";
   }
-  function wireMedia(box, m) {
-    var t = box.querySelector("b"), s = box.querySelector(".mm-txt span, .m-info span");
-    if (t) t.textContent = m.title || "Not Playing";
-    if (s) s.textContent = m.artist || m.app || "";
+  function wireCtl(box) {
     $$("button[data-a]", box).forEach(function (b) {
-      b.addEventListener("click", function (e) { e.stopPropagation(); call("mediaAction", b.dataset.a); });
+      b.addEventListener("click", function (e) { e.stopPropagation(); if (!editing) call("mediaAction", b.dataset.a); });
       b.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
     });
   }
-  function renderMediaNC() {
-    var box = $("#ncMedia"), m = parse(call("getMedia"), {}) || {};
+  function renderMediaInto(box) {
+    var m = parse(call("getMedia"), {}) || {};
     box.innerHTML = "";
     if (!m.title) return;
-    var card = el("div", "media", mediaHTML(m, false));
-    wireMedia(card, m);
+    var card = el("div", "media", '<div class="m-art"></div><div class="m-info"><b></b><span></span></div>' + ctlHTML(m, "m-ctl"));
+    setArt(card.querySelector(".m-art"), m.art);
+    card.querySelector(".m-info b").textContent = m.title;
+    card.querySelector(".m-info span").textContent = m.artist || m.app || "";
+    wireCtl(card);
     card.querySelector(".m-art").addEventListener("click", function () { call("mediaAction", "open"); });
     box.appendChild(card);
   }
   window.onMedia = function () {
-    if ($("#nc").classList.contains("open")) renderMediaNC();
+    if ($("#nc").classList.contains("open")) renderMediaInto($("#ncMedia"));
     if ($("#cc").classList.contains("open")) renderCCMedia();
+    if (lock.shown) renderMediaInto($("#lkMedia"));
+    renderMusicW();
   };
-  window.onNotifications = function () { if ($("#nc").classList.contains("open")) renderNC(); };
+  window.onNotifications = function () {
+    if ($("#nc").classList.contains("open")) renderNC();
+    if (lock.shown) renderNotesInto($("#lkList"), true);
+  };
   function openNC() {
+    if (lock.shown) return;
     var nc = $("#nc");
     if (!nc.classList.contains("open")) renderNC();
     nc.classList.remove("drag");
@@ -963,11 +1564,15 @@
     }
     box.onclick = m.title ? function () { call("mediaAction", "open"); } : null;
     if (!m.title) { box.innerHTML = '<div class="mm-none">Not Playing</div>'; return; }
-    box.innerHTML = mediaHTML(m, true);
-    wireMedia(box, m);
+    box.innerHTML = '<div class="mm-top"><div class="mm-art"></div><div class="mm-txt"><b></b><span></span></div></div>' + ctlHTML(m, "mm-ctl");
+    setArt(box.querySelector(".mm-art"), m.art);
+    box.querySelector(".mm-txt b").textContent = m.title;
+    box.querySelector(".mm-txt span").textContent = m.artist || m.app || "";
+    wireCtl(box);
   }
   window.onControls = function () { refreshControls(); };
   function openCC() {
+    if (lock.shown) return;
     var cc = $("#cc");
     refreshControls();
     renderCC();
@@ -985,6 +1590,7 @@
   // ---------- Spotlight (search, ChatGPT, web) ----------
   function spotOpen() { return $("#spot").classList.contains("open") && !$("#spot").classList.contains("drag"); }
   function openSpot(focus) {
+    if (lock.shown) return;
     var sp = $("#spot");
     sp.classList.remove("drag"); sp.style.opacity = "";
     sp.classList.add("open");
@@ -1054,6 +1660,7 @@
   // ---------- Settings sheet ----------
   function sheetOpen() { return $("#sheetWrap").classList.contains("open"); }
   function openSheet(focus) {
+    if (lock.shown) return;
     renderSheet();
     $("#sheetWrap").classList.add("open");
     if (focus === "weather") setTimeout(function () { var i = $("#sCity"); if (i) { i.scrollIntoView({ block: "center" }); i.focus(); } }, 300);
@@ -1093,8 +1700,9 @@
     return f;
   }
   function renderSheet() {
-    var s = $("#sheet"), c = controls;
+    sheetMode = "settings";
     refreshControls();
+    var s = $("#sheet"), c = controls;
     s.innerHTML = '<div class="sh-bar">Settings<button id="shDone">Done</button></div>';
     tapOnly($("#shDone"), closeSheet);
     if (!call("isDefaultHome")) s.appendChild(group("", [srow("Make Slate Your Home Screen", "", function () { call("openHomeSettings"); }, "blue")],
@@ -1147,10 +1755,17 @@
       segrow("Pressing Go asks", [["gpt", "ChatGPT"], ["web", "Web"]], settings.ask, function (v) { settings.ask = v; saveSettings(); })
     ], "Pull down on the Home Screen or tap Search to ask ChatGPT, search the web or find an app."));
 
-    s.appendChild(group("Notification Center & Control Center", [
+    s.appendChild(group("Lock Screen", [
+      swrow("Use Slate Lock Screen", settings.lockScreen, function (v) { settings.lockScreen = v; saveSettings(); call("setLockScreen", v); }),
+      swrow("Show Notification Previews", settings.lockPreviews, function (v) { settings.lockPreviews = v; saveSettings(); })
+    ], "Appears when you wake the tablet from the Home Screen. Your PIN, fingerprint or face unlock still protects the tablet; inside other apps Samsung's lock screen appears."));
+
+    s.appendChild(group("Permissions", [
       srow("Notification Access", c.notifAccess ? "On" : "Off", function () { call("control", "notifAccess", 0); }),
       srow("Modify System Settings", c.canWrite ? "On" : "Off", function () { call("control", "writeSettings", 0); }),
       srow("Do Not Disturb Access", c.dndAccess ? "On" : "Off", function () { call("control", "dndAccess", 0); }),
+      srow("Calendar Access", call("hasPermission", "calendar") ? "On" : "Off", function () { call("requestPermission", "calendar"); }),
+      srow("Photos Access", call("hasPermission", "photos") ? "On" : "Off", function () { call("requestPermission", "photos"); }),
       srow("Open Slate App Info", null, function () { call("appInfo", call("selfPackage") || ""); }, "blue")
     ], "Pull down from the top left for Notification Center and from the top right for Control Center. They work on the Home Screen; inside other apps Samsung's own panel appears. If a switch is greyed out, open App Info, tap ⋮ and choose Allow restricted settings."));
 
@@ -1162,6 +1777,7 @@
     var url = el("div", "srow", '<input id="sWebUrl" placeholder="Address (e.g. bbc.com)" autocomplete="off" spellcheck="false" inputmode="url">');
     s.appendChild(group("Home Screen", [
       srow("Edit Home Screen", null, function () { closeSheet(); goPage(0); setEditing(true); }, "blue"),
+      srow("Add Widget", null, openGallery, "blue"),
       name, url,
       srow("Add Website to Home Screen", null, function () {
         var n = $("#sWebName").value.trim(), u = $("#sWebUrl").value.trim();
@@ -1263,11 +1879,110 @@
   })();
   $("#spot").addEventListener("click", function (e) { if (e.target.id === "spot" || e.target.classList.contains("sp-col")) closeSpot(); });
 
+  // ---------- Lock screen ----------
+  var lock = { shown: false, open: false, waiting: false, secure: false };
+  function lockInfo() { return parse(call("lockInfo"), {}) || {}; }
+  window.onLockState = function (locked) {
+    if (locked) {
+      if (!settings.lockScreen) return;
+      var info = lockInfo();
+      lock.secure = !!(info.locked && info.secure);
+      lock.open = false;
+      lock.waiting = false;
+      showLock();
+    } else {
+      lock.open = true;
+      if (!lock.shown) return;
+      if (lock.waiting) hideLock(); else renderLockState();
+    }
+  };
+  function showLock() {
+    closeCtx();
+    if (sheetOpen()) closeSheet();
+    if (openFolderItem) closeFolder();
+    ["#spot", "#cc", "#nc"].forEach(function (q) { var o = $(q); o.classList.remove("open", "drag"); o.style.transform = ""; o.style.opacity = ""; });
+    $("#spInput").blur();
+    endDrag(); endWDrag(); pendingDrag = null;
+    setEditing(false);
+    var first = !lock.shown;
+    lock.shown = true;
+    document.body.classList.add("locked");
+    var L = $("#lock");
+    if (first) { L.classList.remove("drag"); L.style.transform = ""; }
+    $("#lkWall").style.background = WALLS[settings.wall] || WALLS.aurora;
+    L.classList.add("open");
+    goPage(0, false);
+    renderLock();
+  }
+  function hideLock() {
+    var L = $("#lock");
+    lock.shown = false;
+    lock.waiting = false;
+    document.body.classList.remove("locked");
+    L.classList.remove("drag");
+    L.style.transform = "translateY(-100%)";
+    setTimeout(function () { if (!lock.shown) { L.classList.remove("open"); L.style.transform = ""; } }, 520);
+  }
+  function renderLock() {
+    updateTime();
+    renderLockState();
+    renderMediaInto($("#lkMedia"));
+    renderNotesInto($("#lkList"), true);
+    $("#lkTorch").classList.toggle("on", !!controls.torch);
+  }
+  function renderLockState() {
+    $("#lkPad").innerHTML = I(lock.open ? "unlock" : "lock");
+    $("#lkHint").textContent = lock.open || !lock.secure ? "Swipe up to open" : "Swipe up to unlock";
+  }
+  function tryUnlock() {
+    var info = lockInfo();
+    if (lock.open || !info.locked) return hideLock();
+    var r = call("unlock") || "open";
+    if (r !== "secure") return hideLock();
+    lock.waiting = true; // Android now asks for the PIN, fingerprint or face
+    $("#lock").style.transform = "";
+  }
+  (function () {
+    var L = $("#lock"), inner = $("#lkInner"), s = null;
+    L.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1 || e.target.closest(".lk-btn")) { s = null; return; }
+      var info = lockInfo();
+      lock.secure = !!(info.locked && info.secure);
+      var t = e.touches[0];
+      s = { x: t.clientX, y: t.clientY, t: Date.now(), dy: 0, mode: null, inList: !!e.target.closest("#lkScroll"), reveal: lock.open || !lock.secure };
+    }, { passive: true });
+    L.addEventListener("touchmove", function (e) {
+      if (!s) return;
+      var t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (!s.mode) {
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { s = null; return; }
+        if (dy > 12) { s = null; return; }
+        if (dy > -12) return;
+        var sc = $("#lkScroll");
+        if (s.inList && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2) { s = null; return; }
+        s.mode = "up";
+        L.classList.add("drag");
+      }
+      s.dy = Math.min(0, dy);
+      if (s.reveal) L.style.transform = "translateY(" + s.dy + "px)";
+      else { inner.style.transform = "translateY(" + s.dy * .35 + "px)"; inner.style.opacity = Math.max(.3, 1 + s.dy / 600); }
+    }, { passive: true });
+    L.addEventListener("touchend", function () {
+      if (!s || !s.mode) { s = null; return; }
+      var v = -s.dy / Math.max(1, Date.now() - s.t), go = s.dy < -innerHeight * .16 || (s.dy < -50 && v > .5);
+      L.classList.remove("drag");
+      inner.style.transform = ""; inner.style.opacity = "";
+      s = null;
+      if (go) tryUnlock(); else L.style.transform = "";
+    });
+  })();
+
   // ---------- Native hooks ----------
   window.onBack = function () {
-    if (drag) return;
+    if (drag || wdrag || lock.shown) return;
     if (ctxOpen()) return closeCtx();
     if (sheetOpen()) return closeSheet();
+    if (openFolderItem) return closeFolder();
     if ($("#spot").classList.contains("open")) return closeSpot();
     if ($("#cc").classList.contains("open")) return closeCC();
     if ($("#nc").classList.contains("open")) return closeNC();
@@ -1275,8 +1990,10 @@
     if (currentPage() > 0) return goPage(0);
   };
   window.onHome = function () {
+    if (lock.shown) { if (lock.open) hideLock(); return; }
     closeCtx();
     if (sheetOpen()) closeSheet();
+    if (openFolderItem) closeFolder();
     if ($("#spot").classList.contains("open")) closeSpot();
     if ($("#cc").classList.contains("open")) closeCC();
     if ($("#nc").classList.contains("open")) closeNC();
@@ -1284,8 +2001,16 @@
     goPage(0);
   };
   window.onResume = function () {
-    updateTime(); loadWeather(false); refreshControls(); checkDefault();
+    updateTime(); loadWeather(false); refreshControls(); checkDefault(); loadEvents(); renderMusicW();
+    if (hasWidget("photos") && (!photo || Date.now() - photoAt > 30 * 60e3)) loadPhoto(!!photo);
     if ($("#nc").classList.contains("open")) renderNC();
+    if (lock.shown) renderLock();
+  };
+  window.onPermission = function (name, ok) {
+    if (name === "calendar") loadEvents();
+    if (name === "photos") loadPhoto(false);
+    if (!ok) toast("Permission not granted");
+    if (sheetOpen() && sheetMode === "settings") renderSheet();
   };
   window.onAppsChanged = function () {
     iconCache = {};
@@ -1309,6 +2034,7 @@
 
     loadApps();
     if (!layout) buildDefaultLayout();
+    if (!layout.widgets) layout.widgets = defaultWidgets();
     reconcile();
     tick();
     window.onBattery(parse(call("getBattery"), battery));
@@ -1317,7 +2043,13 @@
     buildCC();
     checkDefault();
     renderHome();
+    loadEvents();
+    loadPhoto(false);
+    if (settings.lockScreen && lockInfo().locked) window.onLockState(true);
+    call("setLockScreen", !!settings.lockScreen);
     setInterval(function () { loadWeather(false); }, 10 * 60e3);
+    setInterval(loadEvents, 5 * 60e3);
+    setInterval(function () { if (photo && Date.now() - photoAt > 30 * 60e3) loadPhoto(true); }, 60e3);
     setInterval(refreshControls, 20e3);
 
     var pager = $("#pager"), pill = $("#pill"), swipeT;
@@ -1331,11 +2063,19 @@
     }, { passive: true });
     pager.addEventListener("click", function (e) { if (editing && !e.target.closest(".tile")) setEditing(false); });
     tapOnly(pill, function () { openSpot(true); });
-    tapOnly($("#sbLeft"), function () { if ($("#nc").classList.contains("open")) closeNC(); else openNC(); });
-    tapOnly($("#sbRight"), function () { if ($("#cc").classList.contains("open")) closeCC(); else openCC(); });
+    tapOnly($("#sbLeft"), function () { if (lock.shown) return; if ($("#nc").classList.contains("open")) closeNC(); else openNC(); });
+    tapOnly($("#sbRight"), function () { if (lock.shown) return; if ($("#cc").classList.contains("open")) closeCC(); else openCC(); });
+    tapOnly($("#lkTorch"), function () { haptic(); call("control", "torch", 0); });
+    tapOnly($("#lkCam"), function () { call("control", "camera", 0); });
+    $("#lkTorch").innerHTML = I("torch");
+    $("#lkCam").innerHTML = I("camera");
+    $("#folder").addEventListener("click", function (e) { if (!e.target.closest(".fd-panel, .fd-name")) closeFolder(); });
+    $("#fdName").addEventListener("keydown", function (e) { if (e.key === "Enter") this.blur(); });
+    $("#fdName").addEventListener("change", function () { if (openFolderItem) { openFolderItem.name = this.value.trim().slice(0, 40) || "Folder"; saveLayout(); } });
     tapOnly($("#editDone"), function () { setEditing(false); });
     tapOnly($("#editAdd"), function () {
       openCtx($("#editAdd"), "Add to Home Screen", [
+        { label: "Add Widget", icon: "widget", fn: openGallery },
         { label: "Add App", icon: "apps", fn: function () { setEditing(false); openLibrary(true); } },
         { label: "Add Website", icon: "globe", fn: function () { setEditing(false); openSheet("web"); } }
       ], false);
