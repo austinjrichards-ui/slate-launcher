@@ -149,6 +149,8 @@
       clearNotifications: function () { notes = []; later("onNotifications"); },
       getMedia: function () { return JSON.stringify(media); },
       mediaAction: function (a) { if (a === "toggle") media.playing = !media.playing; later("onMedia"); },
+      systemDark: function () { return true; },
+      setLightBars: function () {},
       lockInfo: function () { return '{"locked":false,"secure":false,"enabled":true}'; },
       unlock: function () { return "open"; },
       setLockScreen: function () {},
@@ -194,7 +196,7 @@
   var settings = Object.assign({
     unit: /^en-(US|LR)|^my/i.test(lang) ? "F" : "C",
     clock: /^en-(US|CA|AU|NZ|PH|IN)/i.test(lang) ? "12" : "24",
-    loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true
+    loc: null, ask: "gpt", wall: "aurora", slateSB: true, lockScreen: true, lockPreviews: true, theme: "dark"
   }, store.get("settings", {}));
   function saveSettings() { store.set("settings", settings); }
 
@@ -218,7 +220,44 @@
     bloom: "radial-gradient(70% 45% at 20% 15%, #ff5fa2 0%, rgba(255,95,162,0) 70%), radial-gradient(65% 45% at 88% 30%, #ffb86b 0%, rgba(255,184,107,0) 70%), radial-gradient(85% 55% at 25% 88%, #8f5bff 0%, rgba(143,91,255,0) 70%), radial-gradient(55% 40% at 90% 92%, #ff6b6b 0%, rgba(255,107,107,0) 70%), #160b1c",
     graphite: "radial-gradient(80% 55% at 25% 15%, #3c3c44 0%, rgba(60,60,68,0) 70%), radial-gradient(70% 55% at 85% 85%, #2a2a32 0%, rgba(42,42,50,0) 70%), #0c0c0e"
   };
-  function applyWall() { $("#wall").style.background = WALLS[settings.wall] || WALLS.aurora; }
+  var WALLS_LIGHT = {
+    aurora: "radial-gradient(70% 45% at 18% 12%, #9fb0ff 0%, rgba(159,176,255,0) 70%), radial-gradient(60% 40% at 88% 28%, #e7b3ff 0%, rgba(231,179,255,0) 70%), radial-gradient(80% 50% at 22% 82%, #8fe6dc 0%, rgba(143,230,220,0) 70%), radial-gradient(65% 45% at 92% 92%, #ffc4a8 0%, rgba(255,196,168,0) 70%), #eef0fb",
+    sunset: "radial-gradient(75% 45% at 20% 10%, #ffbd99 0%, rgba(255,189,153,0) 70%), radial-gradient(65% 45% at 90% 30%, #ffa8c6 0%, rgba(255,168,198,0) 70%), radial-gradient(80% 55% at 15% 90%, #c9b0ff 0%, rgba(201,176,255,0) 70%), radial-gradient(60% 40% at 85% 85%, #ffdca3 0%, rgba(255,220,163,0) 70%), #fbf0ee",
+    ocean: "radial-gradient(75% 45% at 15% 15%, #92b9ff 0%, rgba(146,185,255,0) 70%), radial-gradient(65% 45% at 90% 35%, #9de6ff 0%, rgba(157,230,255,0) 70%), radial-gradient(80% 55% at 30% 90%, #a9c3f0 0%, rgba(169,195,240,0) 70%), radial-gradient(60% 40% at 90% 90%, #a6f2df 0%, rgba(166,242,223,0) 70%), #edf4fb",
+    bloom: "radial-gradient(70% 45% at 20% 15%, #ffb6d5 0%, rgba(255,182,213,0) 70%), radial-gradient(65% 45% at 88% 30%, #ffd9ae 0%, rgba(255,217,174,0) 70%), radial-gradient(85% 55% at 25% 88%, #d6c0ff 0%, rgba(214,192,255,0) 70%), radial-gradient(55% 40% at 90% 92%, #ffbcbc 0%, rgba(255,188,188,0) 70%), #fbf0f5",
+    graphite: "radial-gradient(80% 55% at 25% 15%, #ffffff 0%, rgba(255,255,255,0) 70%), radial-gradient(70% 55% at 85% 85%, #d4d4da 0%, rgba(212,212,218,0) 70%), #e9e9ed"
+  };
+  var lightOn = false;
+  function wallFor(k) { var set = lightOn ? WALLS_LIGHT : WALLS; return set[k] || set.aurora; }
+  function applyWall() {
+    $("#wall").style.background = wallFor(settings.wall);
+    var lw = $("#lkWall");
+    if (lw) lw.style.background = wallFor(settings.wall);
+  }
+  function minutesOf(iso) { var m = /T(\d\d):(\d\d)/.exec(iso || ""); return m ? +m[1] * 60 + +m[2] : -1; }
+  function wantLight() {
+    if (settings.theme === "light") return true;
+    if (settings.theme !== "auto") return false;
+    var now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+    var d = wxData && wxData.daily, i = d && d.time ? d.time.indexOf(now.getFullYear() + "-" + ("0" + (now.getMonth() + 1)).slice(-2) + "-" + ("0" + now.getDate()).slice(-2)) : -1;
+    if (i >= 0 && d.sunrise && d.sunset) {
+      var rise = minutesOf(d.sunrise[i]), set = minutesOf(d.sunset[i]);
+      if (rise >= 0 && set >= 0) return mins >= rise && mins < set;
+    }
+    var sys = call("systemDark");
+    if (sys === true || sys === false) return !sys;
+    return mins >= 7 * 60 && mins < 19 * 60;
+  }
+  function applyTheme() {
+    var l = wantLight();
+    if (l === lightOn && document.body.classList.contains("light") === l) return;
+    lightOn = l;
+    document.body.classList.toggle("light", l);
+    applyWall();
+    call("setLightBars", l);
+    renderClockW();
+  }
+  window.onSystemTheme = function () { applyTheme(); scheduleLayout(); };
 
   // ---------- Insets & status bar ----------
   var insets = { top: 0, bottom: 0 };
@@ -249,10 +288,10 @@
     if (controls.wifi && controls.wifiLevel >= 0) {
       var lv = controls.wifiLevel;
       w.innerHTML = '<svg viewBox="0 0 24 18"><g fill="none" stroke-linecap="round" stroke-width="2.4">' +
-        '<path d="M2.4 6.6a13.6 13.6 0 0 1 19.2 0" stroke="#fff" stroke-opacity="' + (lv >= 3 ? 1 : .35) + '"/>' +
-        '<path d="M5.6 9.9a9.1 9.1 0 0 1 12.8 0" stroke="#fff" stroke-opacity="' + (lv >= 2 ? 1 : .35) + '"/>' +
-        '<path d="M8.8 13.2a4.6 4.6 0 0 1 6.4 0" stroke="#fff" stroke-opacity="' + (lv >= 1 ? 1 : .35) + '"/></g>' +
-        '<circle cx="12" cy="16.2" r="1.6" fill="#fff"/></svg>';
+        '<path d="M2.4 6.6a13.6 13.6 0 0 1 19.2 0" stroke="currentColor" stroke-opacity="' + (lv >= 3 ? 1 : .35) + '"/>' +
+        '<path d="M5.6 9.9a9.1 9.1 0 0 1 12.8 0" stroke="currentColor" stroke-opacity="' + (lv >= 2 ? 1 : .35) + '"/>' +
+        '<path d="M8.8 13.2a4.6 4.6 0 0 1 6.4 0" stroke="currentColor" stroke-opacity="' + (lv >= 1 ? 1 : .35) + '"/></g>' +
+        '<circle cx="12" cy="16.2" r="1.6" fill="currentColor"/></svg>';
     } else if (controls.airplane) {
       w.innerHTML = '<span style="width:15px;height:15px;display:block">' + I("airplane") + "</span>";
     } else {
@@ -281,7 +320,13 @@
     renderClockW(d);
     if (d.getDate() !== lastDay) { lastDay = d.getDate(); loadEvents(); renderCalendarW(); }
   }
-  function tick() { updateTime(); setTimeout(tick, 1000 - (Date.now() % 1000) + 5); }
+  var lastMin = -1;
+  function tick() {
+    updateTime();
+    var m = new Date().getMinutes();
+    if (m !== lastMin) { lastMin = m; applyTheme(); }
+    setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
+  }
 
   // ---------- Battery ----------
   var battery = { level: -1, charging: false };
@@ -335,6 +380,7 @@
   function renderWeather(d) {
     if (!d || !d.current || !d.daily || !d.hourly) return renderWeatherEmpty("Weather unavailable right now.");
     wxData = d; wxMsg = "";
+    applyTheme();
     renderWeatherW();
     updateTime();
   }
@@ -373,6 +419,7 @@
       var size = w._w.size;
       if (!wxData) {
         w.style.background = "";
+        w.classList.remove("wx");
         w.innerHTML = '<div class="ww-empty"><b>Weather</b><span>' + esc(wxMsg || (size === "s" ? "Add your location." : "Add your location to see the forecast.")) + '</span><div class="row">' +
           '<button class="chip solid" data-act="loc">' + (size === "s" ? "Locate" : "Use My Location") + "</button>" +
           (size === "s" ? "" : '<button class="chip" data-act="city">Search City</button>') + "</div></div>";
@@ -381,6 +428,7 @@
       }
       var d = wxData, c = d.current, deg = "°";
       w.style.background = wxBg(c.weather_code, c.is_day);
+      w.classList.add("wx");
       var loc = '<div class="ww-loc">' + esc(settings.loc ? settings.loc.name : "My Location") + I("arrow") + "</div>";
       var temp = '<div class="ww-temp">' + Math.round(c.temperature_2m) + deg + "</div>";
       var hl = '<div class="ww-hl">H:' + Math.round(d.daily.temperature_2m_max[0]) + deg + " L:" + Math.round(d.daily.temperature_2m_min[0]) + deg + "</div>";
@@ -400,7 +448,7 @@
     var u = settings.unit === "F" ? "&temperature_unit=fahrenheit" : "";
     fetch("https://api.open-meteo.com/v1/forecast?latitude=" + settings.loc.lat + "&longitude=" + settings.loc.lon +
       "&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day" +
-      "&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=6" + u)
+      "&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset&timezone=auto&forecast_days=6" + u)
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (d) { store.set("wx3", { key: wxKey(), at: Date.now(), data: d }); renderWeather(d); })
       .catch(function () { if (!fresh) renderWeatherEmpty("Can't reach the weather service right now."); })
@@ -527,12 +575,12 @@
   function analog(d) {
     var h = d.getHours() % 12 + d.getMinutes() / 60, m = d.getMinutes() + d.getSeconds() / 60, sec = d.getSeconds(), ticks = "";
     for (var i = 0; i < 12; i++) {
-      ticks += '<line x1="50" y1="7" x2="50" y2="' + (i % 3 ? 12 : 15) + '" transform="rotate(' + i * 30 + ' 50 50)" stroke="' + (i % 3 ? "rgba(255,255,255,.45)" : "#fff") +
+      ticks += '<line x1="50" y1="7" x2="50" y2="' + (i % 3 ? 12 : 15) + '" transform="rotate(' + i * 30 + ' 50 50)" stroke="currentColor" stroke-opacity="' + (i % 3 ? .45 : 1) +
         '" stroke-width="' + (i % 3 ? 1.6 : 2.6) + '" stroke-linecap="round"/>';
     }
-    return '<svg class="wc-face" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="rgba(255,255,255,.07)"/>' + ticks +
-      '<line x1="50" y1="50" x2="50" y2="28" stroke="#fff" stroke-width="4.6" stroke-linecap="round" transform="rotate(' + h * 30 + ' 50 50)"/>' +
-      '<line x1="50" y1="50" x2="50" y2="15" stroke="#fff" stroke-width="3.2" stroke-linecap="round" transform="rotate(' + m * 6 + ' 50 50)"/>' +
+    return '<svg class="wc-face" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="currentColor" fill-opacity=".07"/>' + ticks +
+      '<line x1="50" y1="50" x2="50" y2="28" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" transform="rotate(' + h * 30 + ' 50 50)"/>' +
+      '<line x1="50" y1="50" x2="50" y2="15" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" transform="rotate(' + m * 6 + ' 50 50)"/>' +
       '<line x1="50" y1="59" x2="50" y2="12" stroke="#ff9f0a" stroke-width="1.4" stroke-linecap="round" transform="rotate(' + sec * 6 + ' 50 50)"/>' +
       '<circle cx="50" cy="50" r="2.8" fill="#ff9f0a"/></svg>';
   }
@@ -846,12 +894,19 @@
 
   function computeGeo() {
     var Wd = innerWidth, Ht = innerHeight, portrait = Ht >= Wd;
+    document.body.classList.toggle("land", !portrait);
     var cols = portrait ? (Wd >= 700 ? 5 : 4) : (Wd >= 1150 ? 7 : 6);
     var icon = portrait ? (Wd >= 700 ? 70 : 62) : (Ht >= 760 ? 66 : 60);
     var root = document.documentElement.style;
     root.setProperty("--cols", cols);
     root.setProperty("--icon", icon + "px");
-    var wcol = Math.min(Wd - 56, 760), wg = 22, ws = Math.floor((wcol - 3 * wg) / 4);
+    var wg = portrait ? 22 : 20, ws;
+    if (portrait) ws = Math.floor((Math.min(Wd - 56, 760) - 3 * wg) / 4);
+    else { // three rows of widgets beside the icons
+      var bh = $("#banner").classList.contains("show") ? $("#banner").offsetHeight + 14 : 0;
+      ws = clamp(Math.floor(($("#pager").clientHeight - 18 - bh - 24 - 2 * wg) / 3), 120, 172);
+    }
+    geo.ws = ws; geo.wg = wg;
     root.setProperty("--ws", ws + "px");
     root.setProperty("--wg", wg + "px");
     root.setProperty("--gridw", portrait ? "760px" : "1080px");
@@ -872,12 +927,19 @@
     $$(".page.extra", pager).forEach(function (p) { p.remove(); });
     var avail = pager.clientHeight - 18 - 8;
     var minCell = geo.icon + 40;
-    var top = $("#widgets").offsetHeight + 24 + ($("#banner").classList.contains("show") ? $("#banner").offsetHeight + 14 : 0);
+    var bannerH = $("#banner").classList.contains("show") ? $("#banner").offsetHeight + 14 : 0;
+    var hasW = layout.widgets.length > 0, cols1 = geo.cols, top;
+    if (geo.portrait) top = (hasW ? $("#widgets").offsetHeight + 24 : 0) + bannerH;
+    else {
+      // Landscape: widgets form a column on the left of page 1, apps fill the rest
+      top = bannerH;
+      if (hasW) cols1 = clamp(Math.floor((pager.clientWidth - 56 - (2 * geo.ws + geo.wg) - 30) / (geo.icon + 54)), 3, geo.cols);
+    }
     var rowsN = clamp(Math.floor(avail / minCell), 1, geo.portrait ? 7 : 5);
-    var rows1 = clamp(Math.floor((avail - top) / minCell), 0, geo.portrait ? 5 : 3);
+    var rows1 = clamp(Math.floor((avail - top) / minCell), geo.portrait ? 0 : 1, 5);
     var rowH1 = rows1 ? Math.min(150, (avail - top) / rows1) : minCell;
     var rowHN = Math.min(150, avail / rowsN);
-    geo.perFirst = rows1 * geo.cols; geo.perPage = rowsN * geo.cols;
+    geo.perFirst = rows1 * cols1; geo.perPage = rowsN * geo.cols;
 
     var items = layout.home.slice(), pages = [items.splice(0, geo.perFirst)];
     while (items.length) pages.push(items.splice(0, geo.perPage));
@@ -885,6 +947,7 @@
     var g1 = $("#grid1");
     g1.innerHTML = "";
     g1.style.setProperty("--rowh", rowH1 + "px");
+    g1.style.setProperty("--cols", cols1);
     pages[0].forEach(function (it) { g1.appendChild(itemTile(it, "home")); });
     for (var p = 1; p < pages.length; p++) {
       var sec = el("section", "page extra"), g = el("div", "grid home");
@@ -1711,12 +1774,15 @@
     var walls = el("div", "walls");
     Object.keys(WALLS).forEach(function (k) {
       var w = el("button", "wsw" + (settings.wall === k ? " on" : ""));
-      w.style.background = WALLS[k];
+      w.style.background = wallFor(k);
       w.setAttribute("aria-label", k);
       w.addEventListener("click", function () { settings.wall = k; saveSettings(); applyWall(); $$(".wsw").forEach(function (x) { x.classList.remove("on"); }); w.classList.add("on"); });
       walls.appendChild(w);
     });
-    s.appendChild(group("Wallpaper", [walls]));
+    s.appendChild(group("Appearance", [
+      segrow("Theme", [["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]], settings.theme, function (v) { settings.theme = v; saveSettings(); applyTheme(); renderSheet(); }),
+      walls
+    ], settings.theme === "auto" ? "Auto uses Light from sunrise to sunset" + (settings.loc ? " in " + settings.loc.name : " (add a weather location for exact times)") + ", and Dark at night." : null));
 
     var city = el("div", "srow", '<input id="sCity" placeholder="Search for a city" autocomplete="off" spellcheck="false">');
     var results = el("div", "sresults");
@@ -1909,7 +1975,7 @@
     document.body.classList.add("locked");
     var L = $("#lock");
     if (first) { L.classList.remove("drag"); L.style.transform = ""; }
-    $("#lkWall").style.background = WALLS[settings.wall] || WALLS.aurora;
+    $("#lkWall").style.background = wallFor(settings.wall);
     L.classList.add("open");
     goPage(0, false);
     renderLock();
@@ -2023,6 +2089,7 @@
 
   // ---------- Start ----------
   function init() {
+    applyTheme();
     applyWall();
     var ins = parse(call("getInsets"), { top: 0, bottom: 0 }) || {};
     insets = { top: ins.top || 0, bottom: ins.bottom || 0 };

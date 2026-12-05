@@ -3,7 +3,7 @@
 A custom home screen (launcher) for Android tablets with an iPad-style layout: home pages with
 resizable widgets (clock, weather, calendar, music, photos, battery), folders, a dock, an App Library,
 jiggle-to-edit, search (apps, ChatGPT, web), a lock screen, and pull-down Notification Center and
-Control Center. All artwork is original; app icons come from the device.
+Control Center, in portrait or landscape, with Dark, Light or Auto (sunset) themes. All artwork is original; app icons come from the device.
 
 ![Preview](preview.png)
 

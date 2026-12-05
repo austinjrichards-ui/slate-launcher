@@ -24,6 +24,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -91,6 +92,7 @@ public class MainActivity extends Activity {
     private BroadcastReceiver pkgReceiver, batReceiver, ctlReceiver, lockReceiver;
     private boolean lockEnabled = true;
     private boolean foreground;
+    private boolean lightBars;
     private String pendingPerm;
     private volatile String batteryJson = "{\"level\":-1,\"charging\":false}";
     private boolean locDone;
@@ -195,6 +197,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        js("window.onSystemTheme&&onSystemTheme()");
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         js("window.onHome&&onHome()");
@@ -223,6 +231,10 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
         if (hideStatus) f |= View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        if (lightBars) { // dark system icons over a light theme
+            f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (android.os.Build.VERSION.SDK_INT >= 26) f |= 0x10; // SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         getWindow().getDecorView().setSystemUiVisibility(f);
         if (web != null) web.requestApplyInsets();
     }
@@ -995,6 +1007,18 @@ public class MainActivity extends Activity {
         }
 
         // Control Center
+
+        // ----- Theme -----
+
+        @JavascriptInterface
+        public boolean systemDark() {
+            return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        }
+
+        @JavascriptInterface
+        public void setLightBars(final boolean light) {
+            handler.post(new Runnable() { public void run() { lightBars = light; applySystemUi(); } });
+        }
 
         // ----- Lock screen -----
 

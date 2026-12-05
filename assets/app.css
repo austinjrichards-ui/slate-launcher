@@ -645,3 +645,91 @@ body.editing .fgrid .minus { display: grid; }
 .lk-btn.on { background: #fff; color: #000; }
 .lk-hint { font-size: 15px; font-weight: 500; color: rgba(255,255,255,.72); }
 body.locked #sbLeft { visibility: hidden; }
+
+/* ---------- Page 1 body & landscape ---------- */
+.p1-body { width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+body.land .p1-body { flex-direction: row; align-items: flex-start; justify-content: center; gap: 30px; }
+body.land .widgets {
+  grid-template-columns: repeat(2, var(--ws)); align-content: start; flex-shrink: 0;
+  max-height: 100%; margin: -10px -10px 0; padding: 10px 10px 24px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: none; touch-action: pan-x pan-y;
+}
+body.land .widgets::-webkit-scrollbar { display: none; }
+body.land #grid1 { flex: 1; min-width: 0; max-width: none; }
+
+/* Notification Center & lock screen: two columns in landscape */
+.nc-left, .nc-right { min-width: 0; }
+body.land .nc-col { width: min(1080px, 100%); display: flex; gap: 56px; align-items: flex-start; }
+body.land .nc-left { width: 44%; flex-shrink: 0; position: sticky; top: 0; }
+body.land .nc-right { flex: 1; }
+body.land .nc-head { margin-top: 8px; }
+body.land .nc-time { font-size: clamp(96px, 11vw, 150px); }
+.lk-top #lkMedia .media { width: min(560px, 100%); margin: 16px auto 0; text-align: left; }
+body.land .lk-inner { flex-direction: row; align-items: stretch; gap: 56px; padding-left: 56px; padding-right: 56px; }
+body.land .lk-top { width: 44%; align-self: center; margin-top: -60px; }
+body.land .lk-time { font-size: clamp(110px, 12vw, 180px); }
+body.land .lk-scroll { padding-top: 24px; }
+body.land #lkList { margin-top: 0; }
+body.land .lk-scroll .nc-col { display: block; width: 100%; }
+
+/* ---------- Light theme ---------- */
+.w-weather.wx { color: #fff; --muted: rgba(255,255,255,.75); }
+.w-music, .wph-cap, .m-art, .mm-art, .wmu-art, .wph-ic, .gw-ic, .sp-row .ri, .cbtn.on, .wcal-grid .today i { color: #fff; }
+.w-music { --muted: rgba(255,255,255,.72); }
+body.light {
+  --fg: #000; --muted: rgba(60,60,67,.62); --faint: rgba(60,60,67,.3); --sep: rgba(60,60,67,.2);
+  color: var(--fg);
+}
+body.light #wall::after, body.light .lk-wall::after { background: rgba(255,255,255,.04); }
+body.light .sb-bat { border-color: rgba(0,0,0,.4); }
+body.light .sb-bat::after { background: rgba(0,0,0,.4); }
+body.light .sb-bat i { background: #000; }
+body.light .lb { color: #1c1c1e; text-shadow: none; }
+body.light .widget { background-color: rgba(255,255,255,.55); }
+body.light .widget.w-music { background-color: rgba(28,28,32,.48); }
+body.light .ring .track { stroke: rgba(0,0,0,.1); }
+body.light .wb-bar { background: rgba(0,0,0,.1); }
+body.light .chip { background: rgba(0,0,0,.07); }
+body.light .chip.solid { background: #000; color: #fff; }
+body.light .w-music .chip, body.light .w-weather.wx .chip { background: rgba(255,255,255,.22); }
+body.light #dock { background: rgba(255,255,255,.38); }
+body.light #pill, body.light .banner, body.light .ebtn, body.light .lib-search { background: rgba(255,255,255,.5); }
+body.light .banner button { background: #000; color: #fff; }
+body.light .dot { background: rgba(0,0,0,.22); }
+body.light .dot.on { background: #000; }
+body.light .lib-search input::placeholder, body.light .sp-field input::placeholder, body.light .srow input::placeholder { color: rgba(60,60,67,.5); }
+body.light .ic.folder .fbg { background: rgba(255,255,255,.55); }
+body.light #folder { background: rgba(255,255,255,.18); }
+body.light .fd-panel { background: rgba(255,255,255,.42); }
+body.light .fd-name:not(:read-only) { background: rgba(0,0,0,.07); }
+body.light #nc { background: rgba(255,255,255,.3); }
+body.light .nc-date, body.light .lk-date { color: rgba(0,0,0,.72); }
+body.light .ncard, body.light .media, body.light .nc-perm, body.light .sp-rows, body.light .sp-field { background: rgba(255,255,255,.62); }
+body.light .nstack::after { background: rgba(255,255,255,.45); }
+body.light .nstack.three::before { background: rgba(255,255,255,.32); }
+body.light .nc-clear.confirm { background: rgba(0,0,0,.12); }
+body.light .nc-handle { background: rgba(0,0,0,.4); }
+body.light .m-ctl button:active, body.light .mm-ctl button:active, body.light .sp-row:active { background: rgba(0,0,0,.06); }
+body.light #cc { background: rgba(255,255,255,.22); }
+body.light .mod { background: rgba(255,255,255,.55); }
+body.light .mod.on { background: rgba(0,0,0,.82); color: #fff; }
+body.light .cbtn { background: rgba(0,0,0,.09); }
+body.light .slider { background: rgba(0,0,0,.14); }
+body.light #spot { background: rgba(255,255,255,.3); }
+body.light #ctx { background: rgba(255,255,255,.15); }
+body.light .ctx-menu { background: rgba(246,246,248,.86); }
+body.light .ctx-menu button:active { background: rgba(0,0,0,.06); }
+body.light #sheetWrap { background: rgba(0,0,0,.22); }
+body.light .sheet { background: #f2f2f7; }
+body.light .sh-bar { background: rgba(242,242,247,.88); }
+body.light .sgroup { background: #fff; }
+body.light button.srow:active { background: rgba(0,0,0,.05); }
+body.light .srow .val svg { color: rgba(60,60,67,.3); }
+body.light .seg { background: rgba(118,118,128,.12); }
+body.light .seg button.on { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+body.light .sw { background: rgba(120,120,128,.16); }
+body.light .sw.on { background: var(--green); }
+body.light #toast { background: rgba(255,255,255,.88); }
+body.light .lk-btn { background: rgba(255,255,255,.42); }
+body.light .lk-btn.on { background: #000; color: #fff; }
+body.light .lk-hint { color: rgba(0,0,0,.55); }

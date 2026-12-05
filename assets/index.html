@@ -18,8 +18,10 @@
   <div id="pager">
     <section class="page" id="page1">
       <div class="banner" id="banner">Make Slate your home screen<button id="btnMakeHome">Set</button></div>
-      <div class="widgets" id="widgets"></div>
-      <div class="grid home" id="grid1"></div>
+      <div class="p1-body" id="p1Body">
+        <div class="widgets" id="widgets"></div>
+        <div class="grid home" id="grid1"></div>
+      </div>
     </section>
     <section class="page lib-page" id="libPage">
       <div class="lib-inner" id="libInner">
@@ -45,10 +47,14 @@
 <div id="nc" class="overlay">
   <div class="nc-scroll" id="ncScroll">
     <div class="nc-col">
-      <div class="nc-clock"><div class="nc-date" id="ncDate"></div><div class="nc-time" id="ncTime"></div></div>
-      <div id="ncMedia"></div>
-      <div class="nc-head"><span>Notification Center</span><button class="nc-clear" id="ncClear" aria-label="Clear all"></button></div>
-      <div id="ncList"></div>
+      <div class="nc-left">
+        <div class="nc-clock"><div class="nc-date" id="ncDate"></div><div class="nc-time" id="ncTime"></div></div>
+        <div id="ncMedia"></div>
+      </div>
+      <div class="nc-right">
+        <div class="nc-head"><span>Notification Center</span><button class="nc-clear" id="ncClear" aria-label="Clear all"></button></div>
+        <div id="ncList"></div>
+      </div>
     </div>
   </div>
   <div class="nc-handle" id="ncHandle"></div>
@@ -77,8 +83,9 @@
       <div class="lk-pad" id="lkPad"></div>
       <div class="lk-date" id="lkDate"></div>
       <div class="lk-time" id="lkTime"></div>
+      <div id="lkMedia"></div>
     </div>
-    <div class="lk-scroll" id="lkScroll"><div class="nc-col"><div id="lkMedia"></div><div id="lkList"></div></div></div>
+    <div class="lk-scroll" id="lkScroll"><div class="nc-col"><div id="lkList"></div></div></div>
   </div>
   <div class="lk-bottom">
     <button class="lk-btn" id="lkTorch" aria-label="Flashlight"></button>
